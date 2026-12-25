@@ -9,6 +9,8 @@ import "@fontsource-variable/noto-sans-kannada";
 import "@fontsource-variable/noto-sans-malayalam";
 import "./globals.css";
 import "./journey.css";
+import "./motion.css";
+import { Interactions } from "@/components/interactions";
 
 export const metadata: Metadata = {
   title: "HunarLoop · Learn by doing",
@@ -20,8 +22,11 @@ export default function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en">
-      <body>{children}</body>
+    <html lang="en" data-scroll-behavior="smooth">
+      <body>
+        {children}
+        <Interactions />
+      </body>
     </html>
   );
 }

@@ -1,0 +1,567 @@
+/* Shared motion vocabulary. The interface works without motion. */
+.motion-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  overflow: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+@media (prefers-reduced-motion: no-preference) {
+  :root {
+    --spring: cubic-bezier(0.2, 0.78, 0.25, 1.28);
+    --settle: cubic-bezier(0.21, 0.8, 0.24, 1);
+    --quick: 180ms;
+  }
+  html[data-scroll-behavior="smooth"] {
+    scroll-behavior: smooth;
+  }
+  /* A short segmented ring opens around a new screen. */
+  :is(
+    .landing-main,
+    .lesson-main,
+    .path-main,
+    .flow-main:has(.flow-shell)
+  )::after {
+    content: "";
+    position: fixed;
+    top: 50%;
+    left: 50%;
+    z-index: 30;
+    width: 155vmax;
+    aspect-ratio: 1;
+    border-radius: 50%;
+    pointer-events: none;
+    visibility: hidden;
+    background: conic-gradient(
+      from 30deg,
+      var(--gold) 0 26%,
+      var(--coral) 26% 49%,
+      var(--lavender) 49% 73%,
+      var(--teal) 73%
+    );
+    mask-image: radial-gradient(
+      closest-side,
+      transparent 81%,
+      #000 81.4% 99.6%,
+      transparent 100%
+    );
+    animation: open-ring 470ms cubic-bezier(0.29, 0.08, 0.18, 1);
+  }
+  @keyframes open-ring {
+    0% {
+      visibility: visible;
+      transform: translate(-50%, -50%) scale(0.015) rotate(-80deg);
+      opacity: 0;
+    }
+    15% {
+      opacity: 0.88;
+    }
+    55% {
+      opacity: 0.72;
+    }
+    100% {
+      visibility: visible;
+      transform: translate(-50%, -50%) scale(1.22) rotate(27deg);
+      opacity: 0;
+    }
+  }
+  .shape-pop {
+    position: absolute;
+    width: 0;
+    height: 0;
+    animation: pop-life 540ms linear;
+  }
+  @keyframes pop-life {
+    0%,
+    85% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+    }
+  }
+  .shape-pop i {
+    position: absolute;
+    left: -4px;
+    top: -4px;
+    width: 9px;
+    height: 9px;
+    background: var(--gold);
+    border-radius: 2px;
+    animation: scatter 475ms var(--settle) both;
+  }
+  .shape-pop i:nth-child(2n) {
+    background: var(--teal);
+    border-radius: 50%;
+    animation-delay: 24ms;
+  }
+  .shape-pop i:nth-child(3n) {
+    background: var(--coral);
+    height: 12px;
+    width: 6px;
+    border-radius: 4px;
+  }
+  .shape-pop i:nth-child(4n) {
+    background: transparent;
+    border: 3px solid var(--lavender);
+    border-right-color: transparent;
+    width: 14px;
+    height: 14px;
+    animation-delay: 36ms;
+  }
+  .shape-pop i:nth-child(5) {
+    background: var(--coral);
+    width: 13px;
+    height: 13px;
+    clip-path: polygon(
+      50% 0,
+      63% 35%,
+      100% 50%,
+      65% 65%,
+      50% 100%,
+      35% 65%,
+      0 50%,
+      35% 35%
+    );
+  }
+  @keyframes scatter {
+    0% {
+      transform: translate(0, 0) rotate(0) scale(0.2);
+      opacity: 0;
+    }
+    18% {
+      opacity: 1;
+    }
+    52% {
+      transform: translate(calc(var(--dx) * 0.75), calc(var(--dy) * 0.75))
+        rotate(var(--turn)) scale(1.15);
+      opacity: 1;
+    }
+    100% {
+      transform: translate(var(--dx), var(--dy)) rotate(calc(var(--turn) * 1.6))
+        scale(0.2);
+      opacity: 0;
+    }
+  }
+
+  /* Keep fields stable while a word is being entered. */
+  .fields input,
+  .recorder textarea,
+  .language,
+  .password-field button {
+    transition:
+      background-color 0.22s,
+      border-color 0.22s,
+      box-shadow 0.22s;
+  }
+  .fields input:focus,
+  .recorder textarea:focus,
+  .language:focus-within {
+    background-color: #fffef7;
+    box-shadow: 0 0 0 4px #3884772b;
+  }
+  :is(a, button, summary, .language, label:has(input[type="radio"])) {
+    transition:
+      translate 0.3s var(--spring),
+      scale 0.27s var(--spring),
+      transform 0.28s var(--settle),
+      box-shadow 0.25s,
+      background-color 0.22s,
+      border-color 0.22s,
+      color 0.2s,
+      opacity 0.2s;
+    -webkit-tap-highlight-color: transparent;
+    touch-action: manipulation;
+  }
+  :is(
+    button:enabled,
+    a[href],
+    summary,
+    label:has(input[type="radio"]:enabled)
+  ):active {
+    scale: 0.965;
+    transition-duration: 75ms;
+  }
+  :is(button:enabled, a, summary):focus-visible {
+    translate: 0 -2px;
+  }
+  :is(
+      .nav-link,
+      .pill,
+      .example,
+      .advance,
+      .demo-link,
+      .roadmap button,
+      .card-arrow,
+      .logo,
+      button.filled,
+      .round-back,
+      summary
+    )
+    svg {
+    transition:
+      transform 0.32s var(--spring),
+      rotate 0.34s var(--spring);
+  }
+  .site-bar nav a {
+    position: relative;
+  }
+  .site-bar nav a::after {
+    position: absolute;
+    content: "";
+    left: 0;
+    right: 0;
+    bottom: -4px;
+    height: 3px;
+    border-radius: 50%;
+    background: var(--coral);
+    transform: scaleX(0) rotate(-3deg);
+    transition: transform 0.29s var(--spring);
+  }
+  .site-bar nav a:is(:hover, :focus-visible)::after {
+    transform: scaleX(1) rotate(-3deg);
+  }
+  .skill-art,
+  .hero-art,
+  .path-intro img,
+  .skill-card::before,
+  .next-task::before,
+  .lesson-intro::before,
+  .symbol,
+  .path-prefs i {
+    transition:
+      rotate 0.48s var(--spring),
+      translate 0.45s var(--spring),
+      scale 0.48s var(--spring);
+  }
+  :is(.skill-card:focus-visible, .skill-picks label:has(:checked)) .skill-art {
+    rotate: -5deg;
+    scale: 1.07;
+    translate: 0 -2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    :is(
+      .nav-link,
+      .demo-link,
+      .logo,
+      .journey footer a,
+      .round-back,
+      .button.icon,
+      .roadmap button:enabled,
+      .example,
+      .live-link,
+      .language,
+      button[data-sales-question]:enabled,
+      label:has(input[type="radio"]:enabled)
+    ):hover {
+      translate: 0 -2px;
+    }
+    :is(.pill, .example, .roadmap button, .card-arrow, .filled):hover svg {
+      transform: translateX(3px);
+    }
+    .round-back:hover svg {
+      transform: translateX(-3px);
+    }
+    .skill-card:hover .card-arrow svg {
+      transform: rotate(10deg) scale(1.14);
+    }
+    :is(.hero-art, .path-intro img):hover {
+      translate: 0 -4px;
+      rotate: -1deg;
+    }
+    .skill-card:hover .skill-art,
+    .skill-picks label:hover .skill-art,
+    .next-task:hover .skill-art,
+    .lesson-intro:hover .skill-art,
+    .picks label:hover .symbol,
+    .path-prefs > span:hover i,
+    .logo:hover svg {
+      rotate: -7deg;
+      scale: 1.08;
+    }
+    :is(.skill-card, .next-task, .lesson-intro):hover::before {
+      scale: 1.13;
+      rotate: 6deg;
+    }
+    .demo-link:hover svg,
+    .path-title button:hover svg {
+      rotate: 12deg;
+      scale: 1.1;
+    }
+    .faq-section summary:hover {
+      color: var(--pine);
+      translate: 3px 0;
+    }
+  }
+
+  /* Type and panels arrive separately, with a small overshoot. */
+  @keyframes lift-in {
+    0% {
+      opacity: 0;
+      translate: 0 14px;
+      scale: 0.975;
+    }
+    72% {
+      translate: 0 -1px;
+      scale: 1.004;
+    }
+    100% {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+  @keyframes type-settle {
+    from {
+      opacity: 0.25;
+      transform: scale(0.94);
+      text-shadow:
+        0.065em 0 var(--gold),
+        -0.065em 0 var(--coral);
+    }
+    44% {
+      opacity: 1;
+      transform: scale(1.015);
+      text-shadow:
+        -0.025em 0 var(--mint),
+        0.025em 0 var(--coral);
+    }
+    100% {
+      opacity: 1;
+      transform: scale(1);
+      text-shadow: 0 0 transparent;
+    }
+  }
+  @keyframes step-arrive {
+    from {
+      opacity: 0;
+      translate: 14px 0;
+      scale: 0.98;
+    }
+    100% {
+      opacity: 1;
+      translate: 0 0;
+      scale: 1;
+    }
+  }
+  @keyframes bounce-in {
+    0% {
+      opacity: 0;
+      scale: 0.48;
+      rotate: -14deg;
+    }
+    65% {
+      opacity: 1;
+      scale: 1.09;
+      rotate: 4deg;
+    }
+    100% {
+      opacity: 1;
+      scale: 1;
+      rotate: 0deg;
+    }
+  }
+  @keyframes coast {
+    0% {
+      opacity: 0.2;
+      translate: -6% 6%;
+      rotate: -5deg;
+    }
+    66% {
+      opacity: 1;
+      translate: 0.5% -1.2%;
+      rotate: 1.5deg;
+    }
+    100% {
+      opacity: 1;
+      translate: 0 0;
+      rotate: 0deg;
+    }
+  }
+  :is(.hero, .step-in, .lesson-intro, .path-intro) h1 {
+    transform-origin: left center;
+    animation: type-settle 0.39s var(--settle);
+  }
+  .hero-art,
+  .path-intro img {
+    animation: coast 0.6s var(--settle);
+  }
+  .step-in {
+    animation: step-arrive 0.29s var(--settle);
+  }
+  .flow-shell {
+    transition: background-color 0.32s;
+  }
+  .step-track span {
+    transition:
+      background-color 0.24s,
+      scale 0.31s var(--spring);
+  }
+  .step-track span[data-active="true"]:has(+ span[data-active="false"]) {
+    scale: 1 1.32;
+  }
+  .skill-card,
+  .picks:not(.compact-picks) label,
+  .skill-picks label,
+  .path-prefs > span,
+  .roadmap li,
+  .samples .example,
+  .scene > .station,
+  .scene > .caller,
+  .lesson-main fieldset label,
+  .lesson-main .message-scene,
+  .hero-copy p,
+  .hero-actions,
+  .step-in .fields > * {
+    animation: lift-in 0.36s var(--settle) backwards;
+  }
+  :is(
+    .skill-card,
+    .picks label,
+    .skill-picks label,
+    .path-prefs > span,
+    .roadmap li,
+    .samples .example,
+    .lesson-main fieldset label,
+    .step-in .fields > *
+  ):nth-child(2),
+  .hero-copy p {
+    animation-delay: 45ms;
+  }
+  :is(
+    .skill-card,
+    .picks label,
+    .skill-picks label,
+    .path-prefs > span,
+    .roadmap li,
+    .samples .example,
+    .lesson-main fieldset label,
+    .step-in .fields > *
+  ):nth-child(3),
+  .hero-actions {
+    animation-delay: 85ms;
+  }
+  :is(.skill-card, .picks label, .skill-picks label):nth-child(4) {
+    animation-delay: 125ms;
+  }
+  .picks label:has(:checked) .symbol,
+  .picked svg,
+  .lesson-intro .skill-art,
+  .next-task .skill-art,
+  .roadmap button[aria-current="step"] > span,
+  .feedback h2 .companion,
+  [data-pass] > svg,
+  .lesson-main [data-active="true"] > span,
+  .lesson-main .time {
+    animation: bounce-in 0.39s var(--settle);
+  }
+  .schedule fieldset,
+  .next-task,
+  .faq-section details[open] p,
+  .lesson-main .message-scene p,
+  .lesson-main [role="status"] p,
+  .lesson-main [data-pass],
+  .lesson-main .recorder,
+  .dialog-inner,
+  .form-alert {
+    animation: lift-in 0.3s var(--settle);
+  }
+  .lesson-main td,
+  .lesson-main th,
+  .lesson-main figure li,
+  .lesson-main figcaption,
+  .lesson-main figure span,
+  .lesson-main mark {
+    transition:
+      background-color 0.23s,
+      color 0.22s,
+      width 0.4s var(--settle),
+      scale 0.31s var(--spring);
+  }
+  .lesson-main [data-active="true"] {
+    scale: 1.025;
+  }
+  .lesson-main [data-pass="true"] strong {
+    display: inline-block;
+    animation: type-settle 0.34s var(--settle);
+  }
+  .pal-face,
+  .pal-pupil,
+  .pal-paw,
+  .pal-eyes,
+  .pal-body {
+    transition:
+      translate 0.35s var(--spring),
+      rotate 0.28s var(--spring),
+      scale 0.28s var(--spring);
+  }
+  .pal-peek {
+    transform-origin: 50% 85%;
+    animation: peek 0.45s var(--settle);
+  }
+  @keyframes peek {
+    0% {
+      scale: 0.68 0.12;
+      opacity: 0;
+    }
+    55% {
+      scale: 1.04 1.09;
+    }
+    78% {
+      scale: 1 0.97;
+    }
+    100% {
+      scale: 1;
+    }
+  }
+  .how-section li:hover .pal-body,
+  .next-task:hover .pal-body {
+    rotate: -8deg;
+    translate: 0 -5px;
+  }
+  .how-section li:hover .pal-eyes,
+  .pal-cheer .pal-eyes {
+    animation: blink 0.38s 0.16s;
+  }
+  @keyframes blink {
+    0%,
+    100% {
+      scale: 1;
+    }
+    45%,
+    55% {
+      scale: 1 0.08;
+    }
+  }
+  .flow-shell:has(.picks label:hover, .skill-picks label:hover, .advance:hover)
+    .pal-face {
+    rotate: 4deg;
+    translate: 2px 0;
+  }
+  .flow-shell:has(
+      .picks label:nth-child(odd):hover,
+      .skill-picks label:nth-child(odd):hover
+    )
+    .pal-face {
+    rotate: -5deg;
+    translate: -2px 0;
+  }
+  .flow-shell:has(.picks label:active, .skill-picks label:active) .pal-eyes {
+    scale: 1 0.09;
+  }
+  .faq-section details::details-content {
+    interpolate-size: allow-keywords;
+    height: 0;
+    opacity: 0;
+    overflow: clip;
+    transition:
+      height 0.32s var(--settle),
+      opacity 0.25s,
+      content-visibility 0.32s allow-discrete;
+  }
+  .faq-section details[open]::details-content {
+    height: auto;
+    opacity: 1;
+  }
+}

@@ -18,6 +18,7 @@ import {
 import type { Profile, Skill } from "@/lib/profile";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
+import { Companion } from "./companion";
 import {
   Choices,
   firstLanguage,
@@ -152,7 +153,8 @@ export function Onboarding({
       </header>
       <main className="flow-main">
         <div className="flow-shell" data-step={login ? "login" : step}>
-          <div className="flow-band">
+          <div className="flow-band friendly-band">
+            <Companion key={step} pose="peek" />
             {step === 0 ? (
               <Link href="/" className="round-back" aria-label="Back to home">
                 <ArrowLeft size={19} />

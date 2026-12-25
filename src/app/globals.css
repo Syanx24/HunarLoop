@@ -413,20 +413,77 @@ h2 {
   gap: 8px;
   margin-top: 10px;
 }
-.feedback h2 span {
-  width: 34px;
-  height: 34px;
-  background: var(--gold);
-  border-radius: 17px;
-  display: grid;
-  place-items: center;
-  flex: none;
+.companion {
+  display: block;
+  width: 100%;
+  height: auto;
+  overflow: visible;
 }
-.feedback[data-pass="true"] h2 span {
-  background: var(--mint);
+.flow-shell .friendly-band {
+  position: relative;
+  padding-block: 15px 65px;
 }
-.feedback h2 span svg {
-  width: 19px;
+.friendly-band + .sheet::before {
+  display: none;
+}
+.friendly-band .pal-peek {
+  position: absolute;
+  bottom: -16px;
+  left: calc(50% - 50px);
+  width: 100px;
+  z-index: 1;
+  pointer-events: none;
+}
+.pal-pupil,
+.pal-eyes,
+.pal-body,
+.pal-face,
+.pal-paw {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.flow-shell:has(input[name="name"]:focus) .pal-pupil {
+  translate: -3px 1px;
+}
+.flow-shell:has(input[type="email"]:focus) .pal-pupil {
+  translate: 3px 1px;
+}
+.flow-shell:has(.password-field:focus-within) .pal-eyes {
+  scale: 1 0.09;
+}
+.flow-shell:has(.password-field:focus-within) .pal-paw {
+  translate: 13px -32px;
+  scale: 1.3;
+  rotate: 12deg;
+}
+.flow-shell:has(.password-field:focus-within) g:nth-child(3) > .pal-paw {
+  translate: -13px -32px;
+  rotate: -12deg;
+}
+.flow-shell:has(input:checked) .pal-face {
+  translate: 0 -1px;
+}
+.flow-shell:has(.form-alert) .pal-face {
+  rotate: -7deg;
+}
+.lesson-main [data-pass] .companion {
+  width: 45px;
+}
+@media (max-width: 700px) {
+  .flow-shell .friendly-band {
+    padding-block: 10px 57px;
+  }
+  .friendly-band .pal-peek {
+    width: 88px;
+    bottom: -14px;
+    left: calc(50% - 44px);
+  }
+  .how-section li > span:has(.companion) {
+    width: 56px;
+  }
+  .lesson-main [data-pass] .companion {
+    width: 38px;
+  }
 }
 .feedback h2:focus {
   outline: none;

@@ -19,6 +19,7 @@ import {
 import type { Profile, Skill } from "@/lib/profile";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
+import { Companion } from "./companion";
 import {
   firstLanguage,
   Schedule,
@@ -340,7 +341,13 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
               </span>
             </div>
             <section className={"next-task tone-" + profile.skill}>
-              <SkillArt skill={profile.skill} />
+              {finished ? (
+                <span className="skill-art">
+                  <Companion shape="sun" pose="cheer" />
+                </span>
+              ) : (
+                <SkillArt skill={profile.skill} />
+              )}
               <div>
                 <span>
                   {skill.name} &nbsp;·&nbsp;{" "}

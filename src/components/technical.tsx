@@ -1,14 +1,8 @@
 import { useId, useRef, useState, type ReactNode } from "react";
-import {
-  ArrowRight,
-  Check,
-  CircleCheck,
-  CodeXml,
-  Lightbulb,
-  RotateCcw,
-} from "lucide-react";
+import { ArrowRight, Check, CodeXml, RotateCcw } from "lucide-react";
 import { Button } from "./ui/button";
 import { LessonIntro } from "./lesson-intro";
+import { ResultCompanion } from "./companion";
 import { languageNames, skillById } from "./skills";
 import styles from "./technical.module.css";
 
@@ -404,7 +398,6 @@ function Challenge({
   const [checked, setChecked] = useState(false);
   const answer = selected === null ? null : exercise.choices[selected];
   const passed = checked && !!answer?.correct;
-  const Icon = passed ? CircleCheck : Lightbulb;
   const [before, after] = exercise.snippet.split("___");
 
   function submit() {
@@ -463,7 +456,7 @@ function Challenge({
           <div role="status" aria-atomic="true">
             {checked && answer && (
               <div className={styles.feedback} data-pass={passed}>
-                <Icon size={21} aria-hidden />
+                <ResultCompanion passed={passed} />
                 <div>
                   <strong>
                     {passed ? "Challenge complete" : "One thing to fix"}

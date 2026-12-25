@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { ArrowRight, ArrowUpRight, CirclePlay, Plus } from "lucide-react";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
+import { Companion } from "./companion";
 import { SkillArt, skills } from "./skills";
 
 const steps = [
@@ -127,8 +128,14 @@ export function Landing() {
             <ol>
               {steps.map(([title, detail], i) => (
                 <li key={title}>
-                  <span aria-hidden>0{i + 1}</span>
-                  <h3>{title}</h3>
+                  <span aria-hidden>
+                    <Companion
+                      shape={i === 0 ? "sun" : i === 1 ? "loop" : "berry"}
+                    />
+                  </span>
+                  <h3>
+                    {i + 1}. {title}
+                  </h3>
                   <p>{detail}</p>
                 </li>
               ))}

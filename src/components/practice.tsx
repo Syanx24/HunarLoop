@@ -6,12 +6,10 @@ import { MotionConfig, motion } from "motion/react";
 import {
   ArrowLeft,
   ArrowRight,
-  Check,
   ChevronDown,
   CircleHelp,
   Clock3,
   Languages,
-  Lightbulb,
   LoaderCircle,
   Mic,
   PhoneIncoming,
@@ -30,6 +28,7 @@ import {
 import { Recorder } from "./recorder";
 import { Player } from "./player";
 import { Brand } from "./brand";
+import { ResultCompanion } from "./companion";
 import { LessonIntro } from "./lesson-intro";
 
 type Result = Outcome & { text: string };
@@ -251,9 +250,7 @@ export function Practice({
                   “{answer.text}”
                 </p>
                 <h2 ref={responseHeading} tabIndex={-1}>
-                  <span>
-                    {answer.verdict === "accurate" ? <Check /> : <Lightbulb />}
-                  </span>
+                  <ResultCompanion passed={answer.verdict === "accurate"} />
                   {label[answer.verdict]}
                 </h2>
                 <p lang={lang}>{answer.feedback}</p>

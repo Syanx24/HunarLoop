@@ -300,20 +300,9 @@
   margin-top: 40px;
 }
 .how-section li > span {
-  display: grid;
-  place-items: center;
-  width: 54px;
-  height: 54px;
-  border-radius: 50%;
-  margin-bottom: 18px;
-  background: var(--gold);
-  color: var(--ink);
-}
-.how-section li:nth-child(2) > span {
-  background: var(--pink);
-}
-.how-section li:nth-child(3) > span {
-  background: var(--mint);
+  display: block;
+  width: 96px;
+  margin-bottom: 17px;
 }
 .how-section p {
   margin-top: 10px;
@@ -443,15 +432,6 @@
   border-radius: 50%;
   background: var(--ivory);
   box-shadow: 0 0 0 5px var(--ivory);
-}
-.step-in {
-  animation: step-in 0.26s ease-out;
-}
-@keyframes step-in {
-  from {
-    transform: translateY(6px);
-    opacity: 0.45;
-  }
 }
 .step-in h1,
 .path-title h2,

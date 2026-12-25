@@ -1,15 +1,8 @@
 import { useId, useRef, useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  CircleCheck,
-  CircleHelp,
-  Lightbulb,
-  RotateCcw,
-  Send,
-} from "lucide-react";
+import { ArrowRight, Check, CircleHelp, RotateCcw, Send } from "lucide-react";
 import { salesLesson } from "@/lib/sales";
 import { LessonIntro } from "./lesson-intro";
+import { ResultCompanion } from "./companion";
 import { Button } from "./ui/button";
 import styles from "./sales.module.css";
 
@@ -32,7 +25,6 @@ function SalesConversation({ language, lesson, onComplete }: SalesProps) {
   const first = useRef<HTMLInputElement>(null);
   const ready = asked.every(Boolean);
   const done = sent && selected === copy.answer;
-  const StatusIcon = done ? CircleCheck : Lightbulb;
 
   function submit() {
     if (!ready || selected === null) return;
@@ -123,7 +115,7 @@ function SalesConversation({ language, lesson, onComplete }: SalesProps) {
           <div role="status" aria-atomic="true">
             {sent && selected !== null && (
               <div className={styles.feedback} data-pass={done}>
-                <StatusIcon size={20} aria-hidden />
+                <ResultCompanion passed={done} />
                 <div>
                   <strong>{done ? copy.passed : copy.missed}</strong>
                   {done && <blockquote>“{copy.reaction}”</blockquote>}

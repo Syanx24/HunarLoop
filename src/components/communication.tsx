@@ -1,12 +1,7 @@
 import { useState } from "react";
-import {
-  ArrowRight,
-  Check,
-  Lightbulb,
-  MessageCircle,
-  RotateCcw,
-} from "lucide-react";
+import { ArrowRight, MessageCircle, RotateCcw } from "lucide-react";
 import { LessonIntro } from "./lesson-intro";
+import { ResultCompanion } from "./companion";
 
 import { skillById } from "./skills";
 import { Button } from "./ui/button";
@@ -107,7 +102,7 @@ export function Communication({
             <div className="feedback" data-pass={correct}>
               <div role="status">
                 <h2>
-                  <span>{correct ? <Check /> : <Lightbulb />}</span>
+                  <ResultCompanion passed={correct} />
                   {correct ? "Clear communication" : "One thing to fix"}
                 </h2>
                 <p>{scenario.choices[choice][1]}</p>
