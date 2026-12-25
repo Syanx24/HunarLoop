@@ -1,9 +1,12 @@
 import type { Profile, Skill } from "@/lib/profile";
 
 type Action =
-  | (Omit<Profile, "completed"> & { action: "signup"; password: string })
+  | (Omit<Profile, "completed" | "readyForPractice"> & {
+      action: "signup";
+      password: string;
+    })
   | {
-      action: "complete";
+      action: "theory" | "complete";
       skill: Skill;
       language: Profile["language"];
       lesson: number;
@@ -14,7 +17,6 @@ type Action =
       action: "update";
       skill: Skill;
       language?: Profile["language"];
-      minutes?: Profile["minutes"];
     };
 
 export async function account(

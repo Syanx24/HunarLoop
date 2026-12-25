@@ -1,13 +1,15 @@
 # HunarLoop
 
-HunarLoop offers four three-lesson paths. Sign up, choose your role and goal, then select a skill, language and daily practice target. **My path** shows the next lesson. Complete a challenge to unlock the next one, or replay a completed lesson.
+HunarLoop offers four learning paths. Each has six lessons and three milestones. Pick a skill and language, then open **My path**. Listen to a short conversation between Mira and Kabir or read the transcript. Practise the idea, use the feedback and try again until you get it right. Each correct answer unlocks the next lesson. Every second lesson earns a milestone badge.
 
 | Skill | Language options | Lessons |
 |---|---|---|
-| Data structures and algorithms (DSA) | C, C++, Java, Python | Read an array, find a match, search a sorted array |
-| AI and machine learning | Python | Choose a target, split data, measure accuracy |
-| Communication skills | English | Give a clear update, clarify a request, handle a customer callback |
-| Sales | English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada, Malayalam | Discover needs, handle a price objection, close a sale |
+| Data structures and algorithms (DSA) | C, C++, Java, Python | Read an array, find a match, search a sorted array, build running totals, query a range, slide a window |
+| AI and machine learning | Python | Choose a target, split data, measure accuracy, spot a false alarm, measure precision and recall |
+| Communication skills | English | Give a clear update, clarify a request, handle a customer callback, give feedback, push back respectfully, hand over a task |
+| Sales | English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada, Malayalam | Discover needs, handle a price objection, close a sale, follow up, recommend upgrades, retain a customer |
+
+The podcast player includes speed controls, speaker navigation and a synchronized transcript. All 78 short episodes are local MP3 assets in `public/episodes`. The technical paths share English narration across programming languages. Sales includes six episodes in each of ten languages. The English tracks use Windows speech synthesis with Heera and Ravi. Regional tracks use eSpeak NG with alternating synthetic voices, including Hindi for Hinglish. Narration works without a Sarvam key.
 
 Coding tasks use interactive code examples and calculated previews. They do not execute user code. Sales tasks use localized conversations with authored replies and coaching. Live voice is available in the callback exercise with a configured Sarvam key. The standalone callback demo supports both English and Hinglish.
 
@@ -24,7 +26,7 @@ Open [HunarLoop on this computer](http://127.0.0.1:3000). You can also [try the 
 
 ### Local accounts
 
-Use a test email and a unique password. This local version does not send verification or password reset emails. The account is created when you confirm your language and daily goal. Preferences and lesson completion persist between visits. Each skill and language combination maintains separate progress. The daily goal is a preference. Time spent is not measured.
+Use a test email and a unique password. This local version does not send verification or password reset emails. The account is created when you confirm your language. Progress is separate for each skill and language. Starting practice saves your place so you can resume the challenge or replay the podcast. Reviewing an earlier lesson keeps your current progress. The local database upgrades existing profiles on first use.
 
 The server stores local profiles, salted scrypt password hashes and session token digests in SQLite. On Windows the default file is `%LOCALAPPDATA%\HunarLoop\accounts.sqlite`. On other systems it defaults to `~/.local/share/HunarLoop/accounts.sqlite`. Set `HUNARLOOP_DATA_DIR` to use a different private folder outside the repository. Sessions use an HTTP-only cookie and expire after seven days. Logging out revokes the current session.
 
@@ -66,6 +68,6 @@ With live practice running on port 3000, run `npm run benchmark -- --live --coun
 
 The app runs on loopback only. The practice API limits requests to 36 new operations per minute per running process. This local safeguard is not a multi-user quota. Do not expose the development server to the internet.
 
-Live audio and confirmed answers are processed by Sarvam. Use fictional details. The app does not write microphone recordings to storage. For retries and playback, short-lived in-memory records hold recent results and approved reply text. Expired records are removed on subsequent requests or server shutdown. The sample path is entirely local.
+Live audio and confirmed answers are processed by Sarvam. Use fictional details. The app does not write microphone recordings to storage. For retries and playback, short-lived in-memory records hold recent results and approved reply text. Expired records are removed on subsequent requests or server shutdown. The sample path is entirely local. Practice results are self-study checkpoints. The browser checks answers for the built-in challenges and the server tracks lesson order and completion.
 
 HunarLoop uses original SVG illustrations for the skateboarder, scooter rider, ringing phone and skill icons, with Outfit, Noto Sans and Lucide interface icons.

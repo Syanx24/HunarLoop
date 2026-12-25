@@ -79,8 +79,9 @@ function TicketDetails({
 
 export function Practice({
   onBack,
+  onPass,
   onComplete,
-}: { onBack?: () => void; onComplete?: () => void } = {}) {
+}: { onBack?: () => void; onPass?: () => void; onComplete?: () => void } = {}) {
   const [language, setLanguage] = useState<Language>("en");
   const [live, setLive] = useState<boolean | null>(null);
   const [samples, setSamples] = useState(false);
@@ -123,6 +124,7 @@ export function Practice({
   }
 
   function finish(result: Result) {
+    if (result.verdict === "accurate") onPass?.();
     setAnswer(result);
     setSpeaking(true);
     requestAnimationFrame(() =>

@@ -6,7 +6,12 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { allowedLanguages, type Profile, type Skill } from "@/lib/profile";
+import {
+  allowedLanguages,
+  lessonCount,
+  type Profile,
+  type Skill,
+} from "@/lib/profile";
 
 export const sessionSeconds = 7 * 24 * 60 * 60;
 
@@ -16,7 +21,6 @@ const track = {
   skill: z.enum(Object.keys(allowedLanguages) as Skill[]),
   language: z.enum(Object.values(allowedLanguages).flat()),
 };
-const minutes = z.literal([5, 10, 15]);
 
 function validTrack({ skill, language }: Pick<Profile, "skill" | "language">) {
   return allowedLanguages[skill].includes(language);
@@ -33,10 +37,13 @@ const details = {
   role: z.enum(["student", "graduate", "working", "other"]),
   goal: z.enum(["job", "work", "explore"]),
   ...track,
-  minutes,
 };
 const profile = z
-  .object({ ...details, completed: z.int().min(0).max(3) })
+  .object({
+    ...details,
+    completed: z.int().min(0).max(lessonCount),
+    readyForPractice: z.literal([0, 1]).transform((ready) => ready === 1),
+  })
   .refine(validTrack);
 const action = z.discriminatedUnion("action", [
   z
@@ -49,16 +56,15 @@ const action = z.discriminatedUnion("action", [
       action: z.literal("update"),
       skill: track.skill,
       language: track.language.optional(),
-      minutes: minutes.optional(),
     })
     .refine(
       ({ skill, language }) => !language || validTrack({ skill, language }),
     ),
   z
     .strictObject({
-      action: z.literal("complete"),
+      action: z.enum(["theory", "complete"]),
       ...track,
-      lesson: z.literal([0, 1, 2]),
+      lesson: z.int().min(0).lt(lessonCount),
     })
     .refine(validTrack),
 ]);
@@ -84,40 +90,77 @@ function openAccounts() {
     timeout: 1500,
   });
   try {
-    // Unversioned databases used a global practice language. Migrate only
-    // retired skills, without recreating accounts or invalidating sessions.
-    if (db.prepare("PRAGMA user_version").get()?.user_version === 0) {
-      db.exec(`
-        BEGIN IMMEDIATE;
-        CREATE TABLE IF NOT EXISTS accounts (
-          email TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL,
-          goal TEXT NOT NULL, language TEXT NOT NULL, minutes INTEGER NOT NULL,
-          skill TEXT NOT NULL, salt BLOB NOT NULL, password_hash BLOB NOT NULL
-        ) STRICT;
-        CREATE TABLE IF NOT EXISTS sessions (
-          digest BLOB PRIMARY KEY, email TEXT NOT NULL REFERENCES accounts(email),
-          expires INTEGER NOT NULL
-        ) STRICT;
-        CREATE TABLE IF NOT EXISTS lesson_progress (
-          email TEXT NOT NULL REFERENCES accounts(email) ON DELETE CASCADE,
-          skill TEXT NOT NULL, language TEXT NOT NULL,
-          completed INTEGER NOT NULL CHECK (completed BETWEEN 0 AND 3),
-          PRIMARY KEY (email, skill, language)
-        ) STRICT;
-        UPDATE accounts SET
-          language = CASE skill WHEN 'support' THEN 'en' ELSE 'python' END,
-          skill = CASE skill WHEN 'support' THEN 'communication'
-                  WHEN 'javascript' THEN 'dsa' ELSE 'aiml' END
-        WHERE skill IN ('support', 'javascript', 'sheets');
-        PRAGMA user_version = 1;
-        COMMIT;
-      `);
-    }
+    migrate(db);
     return db;
   } catch (e) {
     db.close();
     throw e;
   }
+}
+
+function migrate(db: DatabaseSync) {
+  const version = () => db.prepare("PRAGMA user_version").get()?.user_version;
+  if (version() === 2) return;
+
+  transaction(db, () => {
+    // Another tab may have finished upgrading while we acquired the lock.
+    const previous = version();
+    if (previous === 2) return;
+    if (previous !== 0 && previous !== 1)
+      throw new Error("Unsupported account database version.");
+
+    db.exec(`
+      CREATE TABLE IF NOT EXISTS accounts (
+        email TEXT PRIMARY KEY, name TEXT NOT NULL, role TEXT NOT NULL,
+        goal TEXT NOT NULL, language TEXT NOT NULL, skill TEXT NOT NULL,
+        salt BLOB NOT NULL, password_hash BLOB NOT NULL
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS sessions (
+        digest BLOB PRIMARY KEY, email TEXT NOT NULL REFERENCES accounts(email),
+        expires INTEGER NOT NULL
+      ) STRICT;
+    `);
+    const columns = db.prepare("PRAGMA table_info(accounts)").all();
+    if (columns.some((column) => column.name === "minutes"))
+      db.exec("ALTER TABLE accounts DROP COLUMN minutes");
+
+    if (previous === 0) {
+      db.exec(`
+        UPDATE accounts SET
+          language = CASE skill WHEN 'support' THEN 'en' ELSE 'python' END,
+          skill = CASE skill WHEN 'support' THEN 'communication'
+                  WHEN 'javascript' THEN 'dsa' ELSE 'aiml' END
+        WHERE skill IN ('support', 'javascript', 'sheets');
+      `);
+    }
+
+    // SQLite requires rebuilding this table to widen its original 0–3 CHECK.
+    // Preserve every track. The next, unfinished lesson starts with theory.
+    const progress = db
+      .prepare("PRAGMA table_info(lesson_progress)")
+      .all().length;
+    if (progress)
+      db.exec("ALTER TABLE lesson_progress RENAME TO lesson_progress_v1");
+    db.exec(`
+      CREATE TABLE lesson_progress (
+        email TEXT NOT NULL REFERENCES accounts(email) ON DELETE CASCADE,
+        skill TEXT NOT NULL, language TEXT NOT NULL,
+        completed INTEGER NOT NULL CHECK (completed BETWEEN 0 AND ${lessonCount}),
+        ready_for_practice INTEGER NOT NULL DEFAULT 0
+          CHECK (ready_for_practice IN (0, 1)),
+        CHECK (completed < ${lessonCount} OR ready_for_practice = 0),
+        PRIMARY KEY (email, skill, language)
+      ) STRICT;
+    `);
+    if (progress) {
+      db.exec(`
+        INSERT INTO lesson_progress (email, skill, language, completed)
+          SELECT email, skill, language, completed FROM lesson_progress_v1;
+        DROP TABLE lesson_progress_v1;
+      `);
+    }
+    db.exec("PRAGMA user_version = 2");
+  });
 }
 
 // Bound both request rate and memory use in this single-process local app.
@@ -158,8 +201,9 @@ function readProfile(db: DatabaseSync, key: Buffer | null): Profile | null {
   const row = db
     .prepare(
       `
-    SELECT email, name, role, goal, language, minutes, skill,
-           coalesce(completed, 0) AS completed
+    SELECT email, name, role, goal, language, skill,
+           coalesce(completed, 0) AS completed,
+           coalesce(ready_for_practice, 0) AS readyForPractice
     FROM accounts LEFT JOIN lesson_progress USING (email, skill, language)
     WHERE email = (SELECT email FROM sessions WHERE digest = ? AND expires > ?)
   `,
@@ -210,7 +254,7 @@ export async function changeAccount(
       db.prepare("DELETE FROM sessions WHERE digest = ?").run(oldKey);
       return { profile: null, token: null };
     }
-    if (input.action === "update" || input.action === "complete") {
+    if (input.action !== "signup" && input.action !== "login") {
       return transaction(db, () => {
         const current = readProfile(db, oldKey);
         if (!current) throw new AccountError(401, "Please sign in again.");
@@ -220,15 +264,8 @@ export async function changeAccount(
           if (!validTrack({ skill, language }))
             throw new AccountError(422, "Choose a language for this skill.");
           db.prepare(
-            `
-            UPDATE accounts SET skill = ?, language = ?, minutes = ? WHERE email = ?
-          `,
-          ).run(
-            skill,
-            language,
-            input.minutes ?? current.minutes,
-            current.email,
-          );
+            "UPDATE accounts SET skill = ?, language = ? WHERE email = ?",
+          ).run(skill, language, current.email);
           return { profile: readProfile(db, oldKey) };
         }
 
@@ -239,17 +276,30 @@ export async function changeAccount(
           );
         if (input.lesson > current.completed)
           throw new AccountError(409, "Complete the previous lesson first.");
-        if (input.lesson === current.completed) {
-          db.prepare(
-            `
-            INSERT INTO lesson_progress (email, skill, language, completed)
-            VALUES (?, ?, ?, ?)
-            ON CONFLICT(email, skill, language) DO UPDATE SET completed = excluded.completed
-          `,
-          ).run(current.email, skill, input.language, current.completed + 1);
-          current.completed++;
-        }
-        return { profile: current };
+        if (input.lesson < current.completed) return { profile: current };
+
+        const theory = input.action === "theory";
+        if (!theory && !current.readyForPractice)
+          throw new AccountError(
+            409,
+            "Read or listen to the lesson before practising.",
+          );
+        if (theory && current.readyForPractice) return { profile: current };
+
+        const completed = theory ? current.completed : current.completed + 1;
+        db.prepare(
+          `
+          INSERT INTO lesson_progress
+            (email, skill, language, completed, ready_for_practice)
+          VALUES (?, ?, ?, ?, ?)
+          ON CONFLICT(email, skill, language) DO UPDATE SET
+            completed = excluded.completed,
+            ready_for_practice = excluded.ready_for_practice
+        `,
+        ).run(current.email, skill, input.language, completed, Number(theory));
+        return {
+          profile: { ...current, completed, readyForPractice: theory },
+        };
       });
     }
 
@@ -274,8 +324,8 @@ export async function changeAccount(
         const result = db
           .prepare(
             `
-          INSERT INTO accounts (email, name, role, goal, language, minutes, skill, salt, password_hash)
-          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING
+          INSERT INTO accounts (email, name, role, goal, language, skill, salt, password_hash)
+          VALUES (?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT(email) DO NOTHING
         `,
           )
           .run(
@@ -284,7 +334,6 @@ export async function changeAccount(
             input.role,
             input.goal,
             input.language,
-            input.minutes,
             input.skill,
             salt,
             key,

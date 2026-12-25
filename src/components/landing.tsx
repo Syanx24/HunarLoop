@@ -12,15 +12,15 @@ import { SkillArt, skills } from "./skills";
 const steps = [
   [
     "Choose a skill",
-    "Choose a skill and a language for your first three lessons. Set a daily practice goal.",
+    "Pick a skill and a language. Your path has six lessons and three milestones.",
   ],
   [
-    "Take on a task",
-    "Search an array, test a prediction, give a team update or help a customer choose a plan.",
+    "Listen and practise",
+    "Hear Mira and Kabir work through an example, then try a challenge yourself.",
   ],
   [
-    "See what changes",
-    "See the effect of your choice, use the feedback and try a different approach.",
+    "Unlock the next lesson",
+    "Use the feedback to try again. Each correct answer opens a new step on your path.",
   ],
 ];
 const questions = [

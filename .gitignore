@@ -19,6 +19,7 @@ next-env.d.ts
 *.webm
 *.m4a
 *.mp3
+!public/episodes/*.mp3
 *.ogg
 recordings/
 .DS_Store

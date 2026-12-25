@@ -239,8 +239,7 @@
 .card-arrow,
 .round-back,
 .picked,
-.symbol,
-.path-prefs i {
+.symbol {
   display: grid;
   place-items: center;
   border-radius: 50%;
@@ -361,8 +360,7 @@
   padding: clamp(14px, 4vh, 48px) 0 56px;
   max-width: none;
 }
-.flow-shell,
-.path-main {
+.flow-shell {
   background: var(--coral);
   border-radius: 38px;
   box-shadow: 0 20px 44px #3614310c;
@@ -414,15 +412,13 @@
 .step-track span[data-active="true"] {
   background: var(--ink);
 }
-.sheet,
-.path-plan {
+.sheet {
   background: var(--ivory);
   padding: 32px 36px 34px;
   border-radius: 36px;
   position: relative;
 }
-.sheet::before,
-.path-plan::before {
+.sheet::before {
   content: "";
   position: absolute;
   width: 20px;
@@ -434,7 +430,6 @@
   box-shadow: 0 0 0 5px var(--ivory);
 }
 .step-in h1,
-.path-title h2,
 .path-intro h1 {
   font-size: clamp(30px, 3.75vw, 37px);
   font-weight: 675;
@@ -659,124 +654,6 @@ label:has(:checked) .picked {
   right: 10px;
   top: 10px;
 }
-.path-main {
-  width: min(92%, 740px);
-  padding: 0;
-  margin: clamp(14px, 4vh, 50px) auto 0;
-  max-width: none;
-}
-.flow-bg:has(.path-main) {
-  padding-bottom: 50px;
-}
-.path-intro {
-  padding: 32px 43% 28px 36px;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  min-height: 158px;
-  overflow: hidden;
-  border-radius: inherit;
-}
-.path-intro img {
-  position: absolute;
-  width: min(42%, 260px);
-  height: auto;
-  right: 5%;
-  bottom: 0;
-}
-.path-intro h1 {
-  margin-top: 3px;
-  overflow-wrap: anywhere;
-}
-.path-intro p {
-  font-weight: 570;
-}
-.path-plan {
-  padding-bottom: 18px;
-}
-.path-title {
-  justify-content: space-between;
-  gap: 10px;
-}
-.path-title h2 {
-  font-size: 28px;
-}
-.path-title .round-back {
-  background: #211d190e;
-}
-.path-title .round-back:hover {
-  background: var(--mint);
-}
-.path-prefs {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px;
-  margin: 18px 0 28px;
-}
-.path-prefs > span {
-  display: flex;
-  align-items: center;
-  border-radius: 22px;
-  padding: 15px 14px;
-  background: #f4f3d9;
-  gap: 11px;
-  font-size: 14px;
-  color: var(--muted);
-}
-.path-prefs i {
-  width: 44px;
-  height: 44px;
-  background: var(--mint);
-  color: var(--ink);
-}
-.path-prefs > span + span i {
-  background: var(--lavender);
-}
-.path-prefs > span:last-child i {
-  background: var(--gold);
-}
-.path-prefs strong {
-  display: block;
-  font-size: 18px;
-  color: var(--ink);
-  font-weight: 620;
-  line-height: 1.2;
-}
-.next-task {
-  border-radius: 28px;
-  padding: 30px;
-  display: flex;
-  align-items: center;
-  gap: 22px;
-  flex-direction: row-reverse;
-}
-.next-task > div {
-  flex: 1;
-}
-.next-task .skill-art {
-  width: 30%;
-}
-.next-task h2 {
-  font-size: clamp(26px, 3vw, 34px);
-  margin: 6px 0 9px;
-  letter-spacing: -0.025em;
-}
-.next-task p {
-  line-height: 1.42;
-  margin-bottom: 24px;
-}
-.next-task .pill {
-  min-height: 48px;
-  font-size: 16px;
-}
-.next-task > div > span {
-  font-size: 14px;
-  font-weight: 610;
-}
-.path-plan > .nav-link {
-  margin: 13px auto 0;
-}
 .save-status {
   position: fixed;
   top: 16px;
@@ -789,77 +666,6 @@ label:has(:checked) .picked {
   border-radius: 22px;
   font-weight: 560;
   max-width: 90%;
-}
-.roadmap-heading {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  justify-content: space-between;
-  margin: 24px 0 10px;
-}
-.roadmap-heading h2 {
-  font-size: 22px;
-  letter-spacing: -0.02em;
-}
-.roadmap-heading span {
-  font-size: 14px;
-  color: var(--muted);
-}
-.roadmap {
-  display: grid;
-  gap: 7px;
-}
-.roadmap li {
-  position: relative;
-}
-.roadmap li + li::before {
-  content: "";
-  position: absolute;
-  top: -19px;
-  height: 32px;
-  left: 27px;
-  border-left: 2px dashed var(--line);
-}
-.roadmap button {
-  display: flex;
-  align-items: center;
-  position: relative;
-  gap: 14px;
-  padding: 10px;
-  width: 100%;
-  font-size: 16px;
-  font-weight: 565;
-  text-align: left;
-  border-radius: 20px;
-}
-.roadmap button:enabled:hover {
-  background: #211d1911;
-}
-.roadmap button > span {
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: 36px;
-  flex: none;
-  border-radius: 50%;
-  background: var(--mint);
-}
-.roadmap button:disabled {
-  opacity: 0.76;
-  color: var(--muted);
-}
-.roadmap button:disabled > span {
-  background: #e9e7d7;
-}
-.roadmap button[aria-current="step"] {
-  background: var(--tint);
-}
-.roadmap button[aria-current="step"] > span {
-  background: var(--ink);
-  color: var(--ivory);
-}
-.roadmap button > svg {
-  margin-left: auto;
 }
 .message-scene {
   padding: clamp(20px, 3vw, 30px);
@@ -1155,24 +961,6 @@ label:has(:checked) .picked {
   .lesson-topic {
     max-width: calc(100% - 45px);
   }
-  .next-task:has(.skill-art) {
-    position: relative;
-  }
-  .next-task > div {
-    width: 100%;
-  }
-  .next-task > div > span {
-    display: flex;
-    align-items: center;
-    min-height: 56px;
-    width: calc(100% - 70px);
-  }
-  .next-task .skill-art {
-    position: absolute;
-    right: 13px;
-    top: 9px;
-    max-width: 74px;
-  }
   .skill-card > span:last-child {
     font-size: 14px;
     line-height: 1.2;
@@ -1213,30 +1001,19 @@ label:has(:checked) .picked {
   .faq-section details p {
     font-size: 16px;
   }
-  .flow-main,
-  .path-main {
+  .flow-main {
     width: min(94%, 500px);
   }
   .flow-band {
     padding: 18px 21px;
     gap: 14px;
   }
-  .flow-shell,
-  .path-main {
+  .flow-shell {
     border-radius: 30px;
   }
-  .sheet,
-  .path-plan {
+  .sheet {
     padding: 29px 21px 24px;
     border-radius: 29px;
-  }
-  .path-intro {
-    padding: 20px 48% 20px 22px;
-    min-height: 115px;
-  }
-  .path-intro img {
-    width: min(51%, 194px);
-    right: 2%;
   }
   .step-in > p {
     margin-bottom: 19px;
@@ -1252,42 +1029,6 @@ label:has(:checked) .picked {
     top: 8px;
     width: 20px;
     height: 20px;
-  }
-  .path-title h2 {
-    font-size: 24px;
-  }
-  .path-plan {
-    padding-bottom: 15px;
-  }
-  .path-prefs {
-    gap: 7px;
-    margin: 14px 0 18px;
-  }
-  .path-prefs i {
-    width: 35px;
-    height: 35px;
-  }
-  .path-prefs > span {
-    flex-direction: column;
-    text-align: center;
-    padding: 10px 3px 13px;
-    gap: 4px;
-    font-size: 13px;
-  }
-  .path-prefs strong {
-    font-size: clamp(13px, 3.8vw, 17px);
-  }
-  .next-task {
-    flex-direction: column;
-    gap: 8px;
-    align-items: flex-start;
-    padding: 18px 20px 22px;
-  }
-  .next-task .skill-art {
-    width: 94px;
-  }
-  .next-task p {
-    margin-bottom: 19px;
   }
 }
 @media (max-width: 390px) {

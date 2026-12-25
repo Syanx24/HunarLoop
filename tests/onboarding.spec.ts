@@ -83,7 +83,7 @@ test("Start learning waits for the learner to confirm a skill", async ({
   expect(profile).toMatchObject({
     role: "graduate",
     goal: "explore",
-    minutes: 10,
+    readyForPractice: false,
     language: "cpp",
     skill: "dsa",
   });
@@ -136,11 +136,13 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
     page.getByRole("group", { name: "Practice language" }).getByRole("radio"),
   ).toHaveCount(10);
   await choose("Hinglish");
-  await choose("15 min");
+  await expect(page.getByText(/daily goal|\d+ min/i)).toHaveCount(0);
   await capture(page, info, "sales-languages");
   await button("Create account").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Ria!");
   await capture(page, info, "path");
+  await button("Start lesson").click();
+  await capture(page, info, "podcast");
   await button("Start practice").click();
   await expect(page.locator('[data-sales-lesson="0"]')).toBeVisible();
   await button("My path").click();
@@ -156,9 +158,9 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   );
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button("Log in").click();
-  await expect(page.getByText("15 minutes")).toBeVisible();
+  await expect(button("Continue practice")).toBeVisible();
   await expect(page.getByText("Hinglish")).toBeVisible();
-  await expect(page.getByText("0 of 3 complete")).toBeVisible();
+  await expect(page.getByText("0 of 6 complete")).toBeVisible();
   await button("Change skill").click();
   await choose("Communication skills");
   await button("Continue").click();
@@ -169,9 +171,9 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   await button("Save changes").click();
   await button("Practice settings").click();
   await choose("English");
-  await choose("5 min");
+  await expect(page.getByText(/daily goal|\d+ min/i)).toHaveCount(0);
   await button("Save changes").click();
-  await expect(page.getByText("5 minutes")).toBeVisible();
+  await expect(button("Start lesson")).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Give a clear update" }),

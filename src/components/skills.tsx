@@ -23,26 +23,44 @@ export const skills = [
     id: "dsa",
     name: "Algorithms (DSA)",
     task: "C, C++, Java or Python",
+    milestones: ["Array basics", "Search and sum", "Range queries"],
     lessons: [
       ["Read an array", "Use an index to get the right value from a list."],
       ["Find a match", "Scan an array one element at a time."],
       ["Search a sorted array", "Narrow the search by half with each step."],
+      ["Build running totals", "Add each new value to the total so far."],
+      [
+        "Query a range",
+        "Subtract two running totals to add just the values you need.",
+      ],
+      [
+        "Slide a window",
+        "Update a group total as one value leaves and another enters.",
+      ],
     ],
   },
   {
     id: "aiml",
     name: "AI & ML",
     task: "Machine learning in Python",
+    milestones: ["Prepare the data", "Check predictions", "Evaluate a model"],
     lessons: [
       ["Choose the target", "Identify what you want a model to predict."],
       ["Split the data", "Keep a separate set of examples to test your model."],
       ["Measure accuracy", "Find out how often a model predicts correctly."],
+      [
+        "Spot a false alarm",
+        "Find a late delivery alert that turned out to be wrong.",
+      ],
+      ["Measure precision", "Check how many alerts were correct."],
+      ["Measure recall", "Check how many late deliveries the model caught."],
     ],
   },
   {
     id: "communication",
     name: "Communication skills",
     task: "Workplace English",
+    milestones: ["Clear updates", "Tough conversations", "Teamwork"],
     lessons: [
       [
         "Give a clear update",
@@ -53,12 +71,22 @@ export const skills = [
         "The 6:01 callback",
         "Help a customer understand when to expect a refund.",
       ],
+      [
+        "Give useful feedback",
+        "Describe a specific problem and suggest a fix.",
+      ],
+      [
+        "Push back respectfully",
+        "Explain a conflict and offer a realistic alternative.",
+      ],
+      ["Hand over a task", "Name the next owner, the action and the deadline."],
     ],
   },
   {
     id: "sales",
     name: "Sales",
     task: "Practise in 10 languages",
+    milestones: ["Customer needs", "Closing and follow-up", "Customer loyalty"],
     lessons: [
       [
         "Discover the need",
@@ -69,6 +97,18 @@ export const skills = [
         "Listen to the concern and offer an option that fits.",
       ],
       ["Close the sale", "Confirm the details and agree on the next step."],
+      [
+        "Follow up with permission",
+        "Meera has started using Pro. Agree on one useful check-in that fits her schedule.",
+      ],
+      [
+        "Recommend an upgrade honestly",
+        "Back on Basic after the busy season, Meera expects a festival rush. Check whether she needs Pro.",
+      ],
+      [
+        "Retain a customer",
+        "Meera is considering cancellation. Learn why and offer a solution she can accept or decline.",
+      ],
     ],
   },
 ] as const;

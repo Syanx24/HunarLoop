@@ -24,10 +24,9 @@ const details = {
   role: "graduate",
   goal: "work",
   language: "en",
-  minutes: 10,
   skill: "communication",
 };
-const profile = { ...details, completed: 0 };
+const profile = { ...details, completed: 0, readyForPractice: false };
 const password = "fictional local test password";
 const signup = { action: "signup", ...details, password };
 const login = { action: "login", email: profile.email, password };
@@ -102,7 +101,6 @@ describe("local accounts", () => {
       action: "update",
       skill: "aiml",
       language: "python",
-      minutes: 15,
     };
     expect((await post(update)).status).toBe(401);
     expect(
@@ -112,7 +110,6 @@ describe("local accounts", () => {
       ...profile,
       skill: "aiml",
       language: "python",
-      minutes: 15,
     };
     expect(await (await post(update, cookie)).json()).toEqual({
       profile: edited,
@@ -171,7 +168,7 @@ describe("local accounts", () => {
       { name: "  " },
       { name: "r".repeat(49) },
       { email: "broken" },
-      { minutes: 20 },
+      { minutes: 10 },
       { role: "admin" },
       { language: "xx" },
       { skill: "other" },
@@ -181,6 +178,7 @@ describe("local accounts", () => {
       { skill: "communication", language: "hinglish" },
       { skill: "sales", language: "python" },
       { completed: 1 },
+      { readyForPractice: true },
       { password: "1234567" },
       { password: "x".repeat(129) },
     ]) {
@@ -191,61 +189,105 @@ describe("local accounts", () => {
     expect(existsSync(join(directory, "accounts.sqlite"))).toBe(false);
   });
 
-  it("only advances the active track one lesson at a time and preserves progress across logins", async () => {
+  it("requires theory and sequential practice for all six lessons, including on retries", async () => {
     const track = { skill: "dsa", language: "python" };
     const first = await post({ ...signup, ...track });
     const cookie = first.headers.get("set-cookie")!.split(";")[0];
-    const finish = { action: "complete", ...track, lesson: 0 };
     const update = { action: "update", ...track };
-    expect((await post(finish)).status).toBe(401);
-    for (const lesson of [-1, 0.5, 3, "0"]) {
-      expect((await post({ ...finish, lesson }, cookie)).status).toBe(422);
+    for (const extra of [
+      { language: "hi" },
+      { minutes: 5 },
+      { completed: 3 },
+      { readyForPractice: true },
+    ]) {
+      expect((await post({ ...update, ...extra }, cookie)).status).toBe(422);
     }
-    expect((await post({ ...update, language: "hi" }, cookie)).status).toBe(
-      422,
-    );
-    expect((await post({ ...update, completed: 3 }, cookie)).status).toBe(422);
-    expect((await post({ ...finish, lesson: 1 }, cookie)).status).toBe(409);
-    const wrongSkill = { ...finish, skill: "aiml" };
-    const wrongLanguage = { ...finish, language: "java" };
-    expect((await post(wrongSkill, cookie)).status).toBe(409);
-    expect((await post(wrongLanguage, cookie)).status).toBe(409);
-    expect((await get(cookie).json()).profile.completed).toBe(0);
+    for (const action of ["theory", "complete"]) {
+      const input = { action, ...track, lesson: 0 };
+      expect((await post(input)).status).toBe(401);
+      for (const lesson of [-1, 0.5, 6, "0"]) {
+        expect((await post({ ...input, lesson }, cookie)).status).toBe(422);
+      }
+      for (const extra of [
+        { lesson: 1 },
+        { skill: "aiml" },
+        { language: "java" },
+      ]) {
+        expect((await post({ ...input, ...extra }, cookie)).status).toBe(409);
+      }
+    }
 
-    const advance = async (lesson: number, completed: number) => {
-      const response = await post({ ...finish, lesson }, cookie);
+    const record = async (
+      action: "theory" | "complete",
+      lesson: number,
+      completed: number,
+      readyForPractice: boolean,
+    ) => {
+      const response = await post({ action, ...track, lesson }, cookie);
       expect(await response.json()).toEqual({
-        profile: { ...profile, ...track, completed },
+        profile: { ...profile, ...track, completed, readyForPractice },
       });
     };
-    await Promise.all([advance(0, 1), advance(0, 1)]);
-    await advance(1, 2);
-    await advance(0, 2);
-    await advance(2, 3);
-    await advance(2, 3);
+    for (let lesson = 0; lesson < 6; lesson++) {
+      const finish = { action: "complete", ...track, lesson };
+      expect((await post(finish, cookie)).status).toBe(409);
+      await record("theory", lesson, lesson, true);
+      await record("theory", lesson, lesson, true);
+      expect((await get(cookie).json()).profile.readyForPractice).toBe(true);
+      if (lesson > 0) {
+        await record("theory", lesson - 1, lesson, true);
+        await record("complete", lesson - 1, lesson, true);
+      }
+      await Promise.all([
+        record("complete", lesson, lesson + 1, false),
+        record("complete", lesson, lesson + 1, false),
+      ]);
+      await record("theory", lesson, lesson + 1, false);
+    }
+    await post({ action: "logout" }, cookie);
+    expect(await (await post(login)).json()).toEqual({
+      profile: { ...profile, ...track, completed: 6 },
+    });
+  });
 
+  it("restores the active lesson and its theory status by account, skill and language", async () => {
+    const track = { skill: "dsa", language: "python" };
+    const first = await post({ ...signup, ...track });
+    const cookie = first.headers.get("set-cookie")!.split(";")[0];
+    const task = { ...track, lesson: 0 };
+    await post({ ...task, action: "theory" }, cookie);
+    await post({ ...task, action: "complete" }, cookie);
+    await post({ ...task, action: "theory", lesson: 1 }, cookie);
     for (const pair of [
       { skill: "dsa", language: "java" },
       { skill: "aiml", language: "python" },
     ]) {
-      const switched = await post({ ...update, ...pair }, cookie);
-      expect((await switched.json()).profile.completed).toBe(0);
-      const advanced = await post({ ...finish, ...pair }, cookie);
-      expect((await advanced.json()).profile.completed).toBe(1);
-      expect((await post(finish, cookie)).status).toBe(409);
+      const switched = await post({ action: "update", ...pair }, cookie);
+      expect(await switched.json()).toEqual({
+        profile: { ...profile, ...pair },
+      });
+      const stale = { action: "complete", ...track, lesson: 0 };
+      expect((await post(stale, cookie)).status).toBe(409);
     }
-    const resumed = await post(update, cookie);
-    expect((await resumed.json()).profile.completed).toBe(3);
+    const resumed = await post({ action: "update", ...track }, cookie);
+    const saved = {
+      ...profile,
+      ...track,
+      completed: 1,
+      readyForPractice: true,
+    };
+    expect(await resumed.json()).toEqual({ profile: saved });
     await post({ action: "logout" }, cookie);
-    expect(await (await post(login)).json()).toEqual({
-      profile: { ...profile, ...track, completed: 3 },
-    });
+    expect(await (await post(login)).json()).toEqual({ profile: saved });
     const second = await post({
       ...signup,
       ...track,
       email: "lata@example.test",
     });
-    expect((await second.json()).profile.completed).toBe(0);
+    expect((await second.json()).profile).toMatchObject({
+      completed: 0,
+      readyForPractice: false,
+    });
   });
 
   it("supports every new language without sharing a counter across sales languages", async () => {
@@ -268,7 +310,9 @@ describe("local accounts", () => {
         expect(await response.json()).toEqual({
           profile: { ...profile, skill, language, completed: 0 },
         });
-        const completion = { action: "complete", skill, language, lesson: 0 };
+        const theory = { action: "theory", skill, language, lesson: 0 };
+        expect((await post(theory, cookie)).status).toBe(200);
+        const completion = { ...theory, action: "complete" };
         expect((await post(completion, cookie)).status).toBe(200);
       }
     }
@@ -282,6 +326,7 @@ describe("local accounts", () => {
       // Recreate the previous shape in this disposable test database only.
       db.exec(`
         DROP TABLE lesson_progress;
+        ALTER TABLE accounts ADD COLUMN minutes INTEGER NOT NULL DEFAULT 10;
         PRAGMA user_version = 0;
         UPDATE accounts SET skill = 'support', language = 'hinglish';
       `);
@@ -303,6 +348,63 @@ describe("local accounts", () => {
         { skill: "communication", language: "en" },
       ]);
       expect(await (await post(login)).json()).toEqual({ profile });
+    } finally {
+      db.close();
+    }
+  });
+
+  it("migrates v1 progress 0 through 3, then advances beyond the previous cap", async () => {
+    const account = await post(signup);
+    const cookie = account.headers.get("set-cookie")!.split(";")[0];
+    const db = new DatabaseSync(join(directory, "accounts.sqlite"));
+    try {
+      db.exec(`
+        ALTER TABLE accounts ADD COLUMN minutes INTEGER NOT NULL DEFAULT 10;
+        DROP TABLE lesson_progress;
+        CREATE TABLE lesson_progress (
+          email TEXT NOT NULL REFERENCES accounts(email) ON DELETE CASCADE,
+          skill TEXT NOT NULL, language TEXT NOT NULL,
+          completed INTEGER NOT NULL CHECK (completed BETWEEN 0 AND 3),
+          PRIMARY KEY (email, skill, language)
+        ) STRICT;
+        PRAGMA user_version = 1;
+      `);
+      const insert = db.prepare(
+        "INSERT INTO lesson_progress VALUES (?, ?, ?, ?)",
+      );
+      insert.run(profile.email, "sales", "hi", 0);
+      insert.run(profile.email, "dsa", "c", 1);
+      insert.run(profile.email, "dsa", "java", 2);
+      insert.run(profile.email, "communication", "en", 3);
+
+      expect(await get(cookie).json()).toEqual({
+        profile: { ...profile, completed: 3 },
+      });
+      const columns = db.prepare("PRAGMA table_info(accounts)").all();
+      expect(columns.map((column) => column.name)).not.toContain("minutes");
+      const rows = db
+        .prepare(
+          "SELECT completed, ready_for_practice FROM lesson_progress ORDER BY completed",
+        )
+        .all();
+      expect(rows).toEqual(
+        [0, 1, 2, 3].map((completed) => ({
+          completed,
+          ready_for_practice: 0,
+        })),
+      );
+      const lesson = { skill: "communication", language: "en", lesson: 3 };
+      const complete = { ...lesson, action: "complete" };
+      expect((await post(complete, cookie)).status).toBe(409);
+      expect((await post({ ...lesson, action: "theory" }, cookie)).status).toBe(
+        200,
+      );
+      expect(await (await post(complete, cookie)).json()).toEqual({
+        profile: { ...profile, completed: 4 },
+      });
+      expect(await (await post(login)).json()).toEqual({
+        profile: { ...profile, completed: 4 },
+      });
     } finally {
       db.close();
     }

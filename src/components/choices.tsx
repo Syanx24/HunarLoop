@@ -1,4 +1,4 @@
-import { Check, Languages, Timer, type LucideIcon } from "lucide-react";
+import { Check, Languages, type LucideIcon } from "lucide-react";
 import { allowedLanguages, type Profile, type Skill } from "@/lib/profile";
 import { SkillArt, skills, languageNames } from "./skills";
 
@@ -108,13 +108,12 @@ export function SkillPicker({
 
 export type Preferences = {
   language?: Profile["language"];
-  minutes: Profile["minutes"];
 };
 export function firstLanguage(skill?: Skill) {
   if (skill && allowedLanguages[skill].length === 1)
     return allowedLanguages[skill][0];
 }
-export function Schedule({
+export function LanguagePicker({
   skill,
   value,
   onChange,
@@ -140,18 +139,6 @@ export function Schedule({
           native: native[id],
         }))}
         select={(language) => onChange({ ...value, language })}
-      />
-      <Choices<Profile["minutes"]>
-        compact
-        label="Daily goal"
-        icon={Timer}
-        value={value.minutes}
-        items={[
-          { id: 5, label: "5 min" },
-          { id: 10, label: "10 min" },
-          { id: 15, label: "15 min" },
-        ]}
-        select={(minutes) => onChange({ ...value, minutes })}
       />
     </div>
   );

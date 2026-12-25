@@ -22,7 +22,7 @@ import { Companion } from "./companion";
 import {
   Choices,
   firstLanguage,
-  Schedule,
+  LanguagePicker,
   SkillPicker,
   type Preferences,
 } from "./choices";
@@ -56,7 +56,7 @@ const steps = [
     "What do you want to learn?",
     "Choose a skill to start your learning path.",
   ],
-  ["Practice plan", "Set up your path", "Choose your language and daily goal."],
+  ["Practice plan", "Set up your path", "Choose a language for your lessons."],
 ];
 
 export function Onboarding({
@@ -76,7 +76,6 @@ export function Onboarding({
   const [goal, setGoal] = useState<Profile["goal"]>();
   const [prefs, setPrefs] = useState<Preferences>({
     language: firstLanguage(preferred),
-    minutes: 10,
   });
   const [skill, setSkill] = useState(preferred);
   const [busy, setBusy] = useState(false);
@@ -123,7 +122,6 @@ export function Onboarding({
           password,
           role,
           goal,
-          minutes: prefs.minutes,
           language: prefs.language,
           skill,
         });
@@ -201,7 +199,7 @@ export function Onboarding({
                 {login
                   ? "Log in to continue your practice."
                   : last && firstLanguage(skill)
-                    ? "Your practice language is set. Choose your daily goal."
+                    ? "Your lessons and practice are ready in this language."
                     : hint}
               </p>
               {step === 0 && (
@@ -293,7 +291,11 @@ export function Onboarding({
                 />
               )}
               {last && skill && (
-                <Schedule skill={skill} value={prefs} onChange={setPrefs} />
+                <LanguagePicker
+                  skill={skill}
+                  value={prefs}
+                  onChange={setPrefs}
+                />
               )}
             </div>
             {error && (

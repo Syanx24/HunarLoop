@@ -6,6 +6,7 @@ const tracks = {
 } as const;
 
 export type Skill = keyof typeof tracks;
+export const lessonCount = 6;
 
 export interface Profile {
   name: string;
@@ -13,9 +14,9 @@ export interface Profile {
   role: "student" | "graduate" | "working" | "other";
   goal: "job" | "work" | "explore";
   language: (typeof tracks)[Skill][number];
-  minutes: 5 | 10 | 15;
   skill: Skill;
   completed: number;
+  readyForPractice: boolean;
 }
 
 export type TrackLanguage = Profile["language"];

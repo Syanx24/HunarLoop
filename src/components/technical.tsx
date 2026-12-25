@@ -10,6 +10,7 @@ type Props = {
   skill: "dsa" | "aiml";
   language: string;
   lesson: number;
+  onPass?: () => void;
   onComplete: () => void;
 };
 
@@ -51,14 +52,201 @@ function Shelf({
 const stock = [8, 5, 13, 21, 3];
 const sorted = [...stock].sort((a, b) => a - b);
 
-function arrayCode(lang: Language, numbers: number[]) {
+function arrayCode(lang: Language, numbers: number[], name = "stock") {
   const values = numbers.join(", ");
   return {
-    c: "int stock[] = {" + values + "};",
-    cpp: "std::array<int, 5> stock =\n    {" + values + "};",
-    java: "int[] stock = {" + values + "};",
-    python: "stock = [" + values + "]",
+    c: "int " + name + "[] = {" + values + "};",
+    cpp:
+      "std::array<int, " +
+      numbers.length +
+      "> " +
+      name +
+      " =\n    {" +
+      values +
+      "};",
+    java: "int[] " + name + " = {" + values + "};",
+    python: name + " = [" + values + "]",
   }[lang];
+}
+
+function stockTotals(lang: Language, list: string, size: string): Exercise[] {
+  const python = lang === "python";
+  const prefix = stock.reduce<number[]>(
+    (totals, n) => {
+      totals.push(totals[totals.length - 1] + n);
+      return totals;
+    },
+    [0],
+  );
+  const declaration = arrayCode(lang, prefix, "prefix");
+  const assignment = python ? "total = ___" : "int total = ___;";
+  const running = prefix.slice(1);
+
+  return [
+    {
+      topic: "Running totals",
+      prompt:
+        "Walk along the shelves, keeping a count of every item you’ve seen. Start at zero and update the count once per shelf.",
+      snippet:
+        list +
+        (python
+          ? "total = 0\nfor i in range(len(stock)):\n    total = ___"
+          : "int total = 0;\nfor (int i = 0; i < " +
+            size +
+            "; i++) {\n    total = ___;\n}"),
+      question: "How do you keep the previous count?",
+      choices: [
+        {
+          code: "stock[i]",
+          explanation:
+            "This replaces your count with each new shelf. By the end, only the last 3 items remain in your total.",
+        },
+        {
+          code: "total + stock[i]",
+          correct: true,
+          explanation:
+            "Each step keeps the previous count and adds one shelf. After 8 and 5 you have 13. After all five shelves you have 50.",
+        },
+        {
+          code: "total - stock[i]",
+          explanation:
+            "The first update takes the count from zero to −8. Each shelf adds items to the count, so check the sign.",
+        },
+      ],
+      preview: (choice) => {
+        const counts =
+          choice === null
+            ? null
+            : [stock, running, running.map((n) => -n)][choice];
+        return (
+          <figure>
+            <table className={styles.trace}>
+              <caption className="sr-only">
+                Running total after each shelf
+              </caption>
+              <tbody>
+                <tr>
+                  <th scope="row">Shelf</th>
+                  {stock.map((n, i) => (
+                    <td key={i}>{n}</td>
+                  ))}
+                </tr>
+                <tr>
+                  <th scope="row">Total</th>
+                  {stock.map((_, i) => (
+                    <td key={i}>{counts?.[i] ?? "?"}</td>
+                  ))}
+                </tr>
+              </tbody>
+            </table>
+            <figcaption>
+              {counts
+                ? "Final count · " + counts[counts.length - 1]
+                : "Read from left to right."}
+            </figcaption>
+          </figure>
+        );
+      },
+    },
+    {
+      topic: "Range sums",
+      prompt:
+        "Count the items at indices 1 through 3, including both ends. Each prefix entry counts all shelves before that index.",
+      snippet: declaration + "\n" + assignment,
+      question: "Which difference covers exactly those shelves?",
+      choices: [
+        {
+          code: "prefix[3] - prefix[1]",
+          explanation:
+            "The total at position 3 stops before shelf index 3. That leaves out its 21 items.",
+        },
+        {
+          code: "prefix[4] - prefix[0]",
+          explanation:
+            "Subtracting zero keeps the first shelf’s 8 items. Remove everything before index 1.",
+        },
+        {
+          code: "prefix[4] - prefix[1]",
+          correct: true,
+          explanation:
+            "The first four shelves hold 47 items. Remove the first shelf’s 8 and you have 39 across indices 1 to 3.",
+        },
+      ],
+      preview: (choice) => {
+        const [start, end] =
+          choice === null
+            ? [1, 4]
+            : [
+                [1, 3],
+                [0, 4],
+                [1, 4],
+              ][choice];
+        return (
+          <Shelf
+            values={stock}
+            active={stock.map((_, i) => i).filter((i) => i >= start && i < end)}
+            caption={
+              choice === null
+                ? "Requested shelves · indices 1 to 3"
+                : prefix[end] +
+                  " − " +
+                  prefix[start] +
+                  " = " +
+                  (prefix[end] - prefix[start])
+            }
+          />
+        );
+      },
+    },
+    {
+      topic: "Sliding window",
+      prompt:
+        "Indices 1 to 3 hold 39 items. Move one shelf right to count indices 2 to 4. Reuse the previous total.",
+      snippet:
+        list +
+        (python ? "total = 39\ntotal = ___" : "int total = 39;\ntotal = ___;"),
+      question: "What changes when the window moves?",
+      choices: [
+        {
+          code: "total - stock[1] + stock[4]",
+          correct: true,
+          explanation:
+            "Remove the 5 items leaving at index 1 and add the 3 arriving at index 4. The new total is 37, with no need to recount the middle shelves.",
+        },
+        {
+          code: "total + stock[4]",
+          explanation:
+            "This covers four shelves. One shelf needs to leave the window when the new one enters.",
+        },
+        {
+          code: "total - stock[2] + stock[4]",
+          explanation:
+            "Index 2 belongs to both windows. Remove the old window’s leftmost shelf instead.",
+        },
+      ],
+      preview: (choice) => {
+        const active =
+          choice === null
+            ? [1, 2, 3]
+            : [
+                [2, 3, 4],
+                [1, 2, 3, 4],
+                [1, 3, 4],
+              ][choice];
+        const total = active.reduce((sum, i) => sum + stock[i], 0);
+        return (
+          <Shelf
+            values={stock}
+            active={active}
+            caption={
+              (choice === null ? "Starting total · " : "Your new total · ") +
+              total
+            }
+          />
+        );
+      },
+    },
+  ];
 }
 
 function dsa(lang: Language): Exercise[] {
@@ -215,8 +403,170 @@ function dsa(lang: Language): Exercise[] {
         />
       ),
     },
+    ...stockTotals(lang, list, size),
   ];
 }
+
+// A single batch for lessons 4–6. Each metric answers a different question
+// about the same two correct alerts, one false alert and two misses.
+const results = [1, 0, 1, 1, 0, 1];
+const alerts = [1, 1, 0, 0, 0, 1];
+const batch =
+  "actual = [" + results.join(", ") + "]\npred = [" + alerts.join(", ") + "]\n";
+const hits = results.filter((value, i) => value && alerts[i]).length;
+const denominators = {
+  "hits / sum(actual)": results.filter(Boolean).length,
+  "hits / sum(pred)": alerts.filter(Boolean).length,
+  "hits / len(actual)": results.length,
+};
+
+function ratePreview(formula: keyof typeof denominators | null) {
+  const count = formula ? denominators[formula] : null;
+  return (
+    <figure>
+      <dl className={styles.metric}>
+        <div>
+          <dt>Alerts</dt>
+          <dd>{denominators["hits / sum(pred)"]}</dd>
+        </div>
+        <div>
+          <dt>Late orders</dt>
+          <dd>{denominators["hits / sum(actual)"]}</dd>
+        </div>
+        <div>
+          <dt>Correct alerts</dt>
+          <dd>{hits}</dd>
+        </div>
+      </dl>
+      <figcaption>
+        {count === null
+          ? "Which group should the correct alerts be compared with?"
+          : hits +
+            " out of " +
+            count +
+            " · " +
+            Math.round((1000 * hits) / count) / 10 +
+            "%"}
+      </figcaption>
+    </figure>
+  );
+}
+
+function rateLesson(metric: "precision" | "recall"): Exercise {
+  const precision = metric === "precision";
+  const choices = [
+    {
+      code: "hits / sum(actual)",
+      correct: !precision,
+      explanation: precision
+        ? "That divides by all four late orders, including two that had no alert. Precision starts with the warnings the model sent."
+        : "Four orders arrived late. The model warned you about two of them, so recall is 50%. The other two delays were missed.",
+    },
+    {
+      code: "hits / sum(pred)",
+      correct: precision,
+      explanation: precision
+        ? "Two of the three alerts correctly predicted a late delivery. Precision is about 66.7%. One warning was a false alarm."
+        : "This measures precision. To find missed delays, start with every order that really arrived late, even if the model stayed quiet.",
+    },
+    {
+      code: "hits / len(actual)",
+      explanation:
+        "This divides by all six orders. Narrow the group to " +
+        (precision
+          ? "orders that triggered a warning."
+          : "orders that actually arrived late."),
+    },
+  ] as const;
+  return {
+    topic: precision ? "Alert precision" : "Delivery recall",
+    prompt: precision
+      ? "Of all the warnings sent, how many were right? A hit means the model sent a warning and the order arrived late."
+      : "Now focus on missed delays. Of the orders that actually arrived late, what share triggered a warning?",
+    snippet:
+      batch +
+      "pairs = zip(actual, pred)\nhits = sum(a == p == 1 for a, p in pairs)\n" +
+      metric +
+      " = ___",
+    question: precision
+      ? "How do you measure precision?"
+      : "How do you measure recall?",
+    choices: [...choices],
+    preview: (choice) =>
+      ratePreview(choice === null ? null : choices[choice].code),
+  };
+}
+
+const alertLesson: Exercise = {
+  topic: "False positives",
+  prompt:
+    "An alert predicts a late order. A false alarm is a warning for an order that arrived on time. In each list, 1 means late and 0 means on time.",
+  snippet:
+    batch +
+    "pairs = zip(actual, pred)\nfalse_alarms = sum(\n    ___\n    for a, p in pairs\n)",
+  question: "Which condition finds a false alarm?",
+  choices: [
+    {
+      code: "a == 1 and p == 0",
+      explanation:
+        "Those two orders were late and received no alert. A false alarm happens when the customer gets an unnecessary warning.",
+    },
+    {
+      code: "a == 1 and p == 1",
+      explanation:
+        "These warnings were correct. For a false alarm the model predicts a delay, but the order arrives on time.",
+    },
+    {
+      code: "a == 0 and p == 1",
+      correct: true,
+      explanation:
+        "Order 2 received a warning but arrived on time. That makes it the only false alarm in this batch.",
+    },
+  ],
+  preview: (choice) => {
+    const matches = results.map((a, i) => {
+      const p = alerts[i];
+      return (
+        choice !== null &&
+        [a === 1 && p === 0, a === 1 && p === 1, a === 0 && p === 1][choice]
+      );
+    });
+    return (
+      <figure>
+        <table className={styles.data}>
+          <caption className="sr-only">Delivery alerts and outcomes</caption>
+          <thead>
+            <tr>
+              <th>Order</th>
+              <th>Actual (a)</th>
+              <th>Alert (p)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {results.map((a, i) => (
+              <tr key={i} data-active={matches[i]}>
+                <th scope="row">{i + 1}</th>
+                <td>{a}</td>
+                <td>{alerts[i]}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <figcaption>
+          {choice === null
+            ? "Each row is one pair of values."
+            : "Count · " +
+              matches.filter(Boolean).length +
+              "  |  Matching orders · " +
+              results
+                .map((_, i) => "#" + (i + 1))
+                .filter((_, i) => matches[i])
+                .join(", ")}
+        </figcaption>
+      </figure>
+    );
+  },
+};
 
 const actual = [1, 1, 1, 0];
 const predicted = [1, 0, 1, 0];
@@ -379,15 +729,19 @@ const ml: Exercise[] = [
       </figure>
     ),
   },
+  alertLesson,
+  rateLesson("precision"),
+  rateLesson("recall"),
 ];
 
 function Challenge({
   skill,
   lesson,
   onComplete,
+  onPass,
   exercise,
   lang,
-}: Pick<Props, "skill" | "lesson" | "onComplete"> & {
+}: Pick<Props, "skill" | "lesson" | "onComplete" | "onPass"> & {
   exercise: Exercise;
   lang: Language;
 }) {
@@ -408,6 +762,7 @@ function Challenge({
       first.current?.focus();
     } else {
       setChecked(true);
+      if (answer?.correct) onPass?.();
     }
   }
 
@@ -489,7 +844,13 @@ function Challenge({
   );
 }
 
-export function Technical({ skill, language, lesson, onComplete }: Props) {
+export function Technical({
+  skill,
+  language,
+  lesson,
+  onComplete,
+  onPass,
+}: Props) {
   const lang =
     skill === "dsa" &&
     (language === "cpp" || language === "c" || language === "java")
@@ -504,6 +865,7 @@ export function Technical({ skill, language, lesson, onComplete }: Props) {
       lesson={lesson}
       exercise={exercises[lesson] ?? exercises[0]}
       onComplete={onComplete}
+      onPass={onPass}
     />
   );
 }

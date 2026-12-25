@@ -54,17 +54,94 @@ const situations = [
     answer: 2,
     result: "Just online sales, please. Could you send that by 11 AM?",
   },
+  // Lesson 3 is the voice callback, rendered by the learning path.
+  null,
+  {
+    sender: "Zoya · Analyst",
+    message: "Is the chart clear enough for tomorrow’s sales review?",
+    context:
+      "The chart shows only online orders. Its title says “All sales”, so people might think it includes store orders too.",
+    question: "Which feedback helps Zoya fix the issue?",
+    choices: [
+      [
+        "The chart covers online orders, but the title suggests it includes store sales. Could you rename it “Online sales”?",
+        "You pointed to the title, explained the likely mix-up and suggested a change Zoya can make.",
+      ],
+      [
+        "The chart looks confusing. Please make it clearer before the review.",
+        "Zoya still has to guess what confused you. Point to the words that might mislead the audience.",
+      ],
+      [
+        "The chart looks great. I’ll explain it if somebody asks tomorrow.",
+        "The title could mislead anyone who reads the chart later. Help Zoya make the meaning clear on the chart itself.",
+      ],
+    ],
+    answer: 0,
+    result:
+      "Good catch. I’ll change the title to “Online sales” before I share it.",
+  },
+  {
+    sender: "Aman · Shift lead",
+    message: "Could you count the new stock at 4 PM? It takes half an hour.",
+    context:
+      "You’re covering the returns desk until 4:30 PM. You can start the count straight after and finish by 5 PM.",
+    question: "How can you help without leaving the desk unattended?",
+    choices: [
+      [
+        "Sure, I’ll start counting at four. I’ll keep an eye on the desk too.",
+        "You’ve agreed to two jobs that need your attention in different places. Say when you’ll be free.",
+      ],
+      [
+        "I’m on the returns desk until 4:30. I can count the stock then and finish by 5. Would that work?",
+        "You explained the clash, offered a workable time and gave Aman a chance to confirm the plan.",
+      ],
+      [
+        "Sorry, I’m too busy. Could someone else do it?",
+        "You can help half an hour later. Offer that option so Aman can decide whether it meets the deadline.",
+      ],
+    ],
+    answer: 1,
+    result: "Five works. I’ll leave the stock list at the desk for you.",
+  },
+  {
+    sender: "Priya · Evening shift",
+    message: "I’m taking over now. What’s still open on the priority order?",
+    context:
+      "Order 53 is packed. Priya needs to print its label before the 6 PM pickup and mark it ready in the team chat.",
+    question: "Which handover leaves no loose ends?",
+    choices: [
+      [
+        "Order 53 is packed. Please take care of the rest this evening.",
+        "“The rest” could mean several things. Spell out the label, the pickup deadline and how to confirm it’s ready.",
+      ],
+      [
+        "Someone needs to print the label for order 53 before six. I think it’s almost ready.",
+        "The task and deadline are clear, but nobody owns the job yet. Ask Priya directly and agree where she’ll confirm.",
+      ],
+      [
+        "Priya, can you print the label for packed order 53 before the 6 PM pickup and mark it ready in the team chat?",
+        "You named the owner, the action and the deadline. The team will also know when the order is ready.",
+      ],
+    ],
+    answer: 2,
+    result: "I’ll print the label now and confirm in the team chat before six.",
+  },
 ] as const;
 
-export function Communication({
-  lesson,
-  onComplete,
-}: {
+type CommunicationProps = {
   lesson: number;
+  onPass?: () => void;
   onComplete: () => void;
-}) {
+};
+
+export function Communication(props: CommunicationProps) {
+  return <MessageChallenge key={props.lesson} {...props} />;
+}
+
+function MessageChallenge({ lesson, onComplete, onPass }: CommunicationProps) {
   const [choice, setChoice] = useState<number | null>(null);
   const scenario = situations[lesson];
+  if (!scenario) return null;
   const [title, prompt] = skillById("communication")!.lessons[lesson];
   const correct = choice === scenario.answer;
   return (
@@ -91,7 +168,10 @@ export function Communication({
                 <button
                   className="example"
                   key={option}
-                  onClick={() => setChoice(i)}
+                  onClick={() => {
+                    setChoice(i);
+                    if (i === scenario.answer) onPass?.();
+                  }}
                 >
                   {option}
                   <ArrowRight size={18} aria-hidden />

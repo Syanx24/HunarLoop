@@ -228,8 +228,7 @@
   .skill-card::before,
   .next-task::before,
   .lesson-intro::before,
-  .symbol,
-  .path-prefs i {
+  .symbol {
     transition:
       rotate 0.48s var(--spring),
       translate 0.45s var(--spring),
@@ -275,7 +274,6 @@
     .next-task:hover .skill-art,
     .lesson-intro:hover .skill-art,
     .picks label:hover .symbol,
-    .path-prefs > span:hover i,
     .logo:hover svg {
       rotate: -7deg;
       scale: 1.08;
@@ -404,7 +402,6 @@
   .skill-card,
   .picks:not(.compact-picks) label,
   .skill-picks label,
-  .path-prefs > span,
   .roadmap li,
   .samples .example,
   .scene > .station,
@@ -420,7 +417,6 @@
     .skill-card,
     .picks label,
     .skill-picks label,
-    .path-prefs > span,
     .roadmap li,
     .samples .example,
     .lesson-main fieldset label,
@@ -433,7 +429,6 @@
     .skill-card,
     .picks label,
     .skill-picks label,
-    .path-prefs > span,
     .roadmap li,
     .samples .example,
     .lesson-main fieldset label,
@@ -449,7 +444,7 @@
   .picked svg,
   .lesson-intro .skill-art,
   .next-task .skill-art,
-  .roadmap button[aria-current="step"] > span,
+  .roadmap button[aria-current="step"] > span:first-child,
   .feedback h2 .companion,
   [data-pass] > svg,
   .lesson-main [data-active="true"] > span,

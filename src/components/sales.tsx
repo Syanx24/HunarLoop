@@ -9,6 +9,7 @@ import styles from "./sales.module.css";
 type SalesProps = {
   language: string;
   lesson: number;
+  onPass?: () => void;
   onComplete: () => void;
 };
 
@@ -16,7 +17,12 @@ export function Sales(props: SalesProps) {
   return <SalesConversation key={props.lesson} {...props} />;
 }
 
-function SalesConversation({ language, lesson, onComplete }: SalesProps) {
+function SalesConversation({
+  language,
+  lesson,
+  onPass,
+  onComplete,
+}: SalesProps) {
   const copy = salesLesson(language, lesson);
   const [asked, setAsked] = useState([false, false]);
   const [selected, select] = useState<number | null>(null);
@@ -36,6 +42,7 @@ function SalesConversation({ language, lesson, onComplete }: SalesProps) {
       return;
     }
     setSent(true);
+    if (selected === copy.answer) onPass?.();
   }
 
   return (
