@@ -59,14 +59,18 @@ function Readiness({
   const { locale, t } = useLocale();
   const c = callText[locale];
   const { score, criteria, improved, next } = report;
+  const liveTurns = report.liveTurns ?? (call.live ? call.turns.length : 0);
+  const mode = liveTurns === call.turns.length ? t("Live practice") : liveTurns === 0
+    ? c.offline : t("Live practice") + " " + liveTurns + "/" + call.turns.length + " · " + c.offline + " " + (call.turns.length - liveTurns) + "/" + call.turns.length;
   const delta = previous === undefined ? undefined : score - previous;
   const passed = score >= pass;
   return (
     <main className={s.report} data-role-report>
       <section className={s.summary} data-pass={passed} aria-live="polite">
         <div>
-          <p>{call.live ? t("Live practice") : c.offline} · {c.target} {pass}</p>
+          <p>{mode} · {c.target} {pass}</p>
           <h1>{c.report}</h1>
+          {report.coaching && <p data-coaching lang={lang}>{report.coaching}</p>}
           <p>{c.note}</p>
           {delta !== undefined && (
             <strong>{c.previous} {previous} ({delta > 0 ? "+" : ""}{delta})</strong>

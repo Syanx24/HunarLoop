@@ -1089,9 +1089,85 @@ label:has(:checked) .picked {
   opacity: 0;
   font: 500 16px/1.6 var(--display);
 }
-.display-language:focus-within {
+.display-language:has(select:focus-visible) {
   outline: 3px solid var(--pine);
   outline-offset: 3px;
+}
+.display-language option {
+  background: var(--ivory);
+  color: var(--ink);
+  font: 500 16px/1.5 var(--display);
+}
+/* Keep native selection, keyboard navigation and the platform picker fallback. */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  .display-language select,
+  .display-language select::picker(select) {
+    appearance: base-select;
+  }
+  .display-language:has(select:open) {
+    background: var(--ivory);
+    border-color: var(--pine);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--teal) 17%, transparent);
+  }
+  .display-language:has(select:open) > svg:last-of-type {
+    rotate: 180deg;
+  }
+  .display-language select::picker(select) {
+    --menu-width: min(188px, 100dvw - 24px);
+    inset: auto;
+    top: calc(anchor(bottom) + 9px);
+    left: clamp(12px, anchor(right) - var(--menu-width), 100dvw - var(--menu-width) - 12px);
+    width: var(--menu-width);
+    max-height: min(480px, 100dvh - 108px);
+    margin: 0;
+    padding: 7px;
+    background: var(--ivory);
+    border: 1px solid var(--line);
+    border-radius: 23px;
+    box-shadow: 0 12px 32px #211d191f, 0 3px 6px #211d190a;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sage) transparent;
+    overscroll-behavior: contain;
+    scroll-padding: 7px;
+  }
+  .display-language option {
+    display: flex;
+    align-items: center;
+    min-height: 44px;
+    padding: 7px 14px;
+    border-radius: 16px;
+    cursor: pointer;
+  }
+  .display-language option::checkmark {
+    order: 1;
+    margin-inline-start: auto;
+  }
+  .display-language option:is(:hover, :focus-visible) {
+    background: var(--tint);
+  }
+  .display-language option:checked {
+    color: var(--ivory);
+    background: var(--pine);
+    font-weight: 650;
+  }
+  .display-language option:focus-visible {
+    outline: 2px solid var(--teal);
+    outline-offset: -2px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .display-language > svg:last-of-type {
+      transition: rotate .2s ease;
+    }
+    .display-language select::picker(select) {
+      transition: opacity .16s ease, translate .2s ease;
+    }
+    @starting-style {
+      .display-language select:open::picker(select) {
+        opacity: 0;
+        translate: 0 -6px;
+      }
+    }
+  }
 }
 @media (hover: hover) {
   .display-language:hover {

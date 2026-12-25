@@ -26,6 +26,8 @@ export type RoleState = {
   samples: string[];
   report?: {
     score: number;
+    liveTurns?: number;
+    coaching?: string;
     criteria: RoleCriterion[];
     improved: string;
     next: string;

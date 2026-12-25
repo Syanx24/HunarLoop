@@ -134,7 +134,14 @@ export async function hearRole(s: Session, turn: number) {
   if (!text) throw new RoleError(409, "Wait for the question first.");
   const language = s.path.language;
   const settings: PodcastTurn = {
-    text,
+    // Read the local prices aloud as words. Keep the original transcript
+    // visible, including the exact plan names, amounts and currency.
+    text: language === "bn" ? text
+      .replaceAll("₹২০০", "দুশো টাকা")
+      .replaceAll("₹৪৫০", "চারশো পঞ্চাশ টাকা")
+      .replaceAll("৩৫টি", "পঁয়ত্রিশটা")
+      .replaceAll("Pro-তে", "প্রোতে")
+      .replaceAll("Basic-এ", "বেসিকে") : text,
     speaker: voices[language][Number(s.state.partner === "Kabir")],
     model: "bulbul:v4-flash",
     output_audio_codec: "wav",

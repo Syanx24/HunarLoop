@@ -303,6 +303,46 @@ const conclusion = [
   /show|demo|together|batch/i,
 ];
 
+// A question can come in either order. Preserve the two distinct intents in
+// Bengali, even when a transcript mixes Bengali with English plan names.
+const orderVolume = /অর্ডার|পার্সেল|ডেলিভারি|orders?|parcels?|deliveries|volume/i;
+const budget = /বাজেট|খরচ|দাম|সামর্থ্য|টাকা|ব্যয়|ব্যয়|budget|spend|afford|price|cost/i;
+const pro = /প্রো|\bpro\b/i;
+const basic = /বেসিক|\bbasic\b/i;
+const bnSales = [
+  [orderVolume, budget, basic, /১৯৯|একশো? নিরানব্বই|১২|বারো|199|12|twelve/i],
+  [
+    orderVolume,
+    new RegExp(budget.source + "|চিন্তা|সমস্যা|দ্বিধা|আপত্তি|উদ্বেগ|অসুবিধা|worr|concern|hesitat", "i"),
+    pro,
+    /৩৯৯|তিনশো? নিরানব্বই|৩৫|পঁয়ত্রিশ|পঁয়ত্রিশ|399|35|thirty.five/i,
+  ],
+  [
+    /বেছে|পছন্দ|নির্বাচন|কোন প্ল্যান|choice|chosen|choose/i,
+    /কবে|তারিখ|শুরু|চালু|date|when|start|begin/i,
+    pro,
+    /৩৯৯|আগামী মাস|পরের মাস|399|first of next/i,
+  ],
+  [
+    /কখন|সময়|সময়|যোগাযোগ|কীভাবে|কিভাবে|when|time|contact|channel|reach/i,
+    /কী পাঠা|কি পাঠা|সুবিধা হবে|দরকার|তথ্য|নির্দেশিকা|useful|help|need|guide|information/i,
+    /হোয়াটসঅ্যাপ|হোয়াটসঅ্যাপ|whatsapp/i,
+    /শুক্রবার|৪টা|চারটে|friday|4 pm|four/i,
+  ],
+  [
+    /এখন|এ মাসে|পেয়েছেন|পেয়েছেন|নিশ্চিত|book|current|confirm/i,
+    /আর কত|আরও|অতিরিক্ত|আশা|সম্ভাবনা|expect|more|additional|likely/i,
+    basic,
+    /২০(?![০-৯])|কুড়ি|কুড়ি|বিশটি|20(?!\d)|twenty|more order/i,
+  ],
+  [
+    /অসুবিধা|কেন|সমস্যা|কারণ|difficul|why|problem|struggl|troubl|issue|reason/i,
+    /সাহায্য|সহায়তা|সহায়তা|দেখা|ডেমো|help|show|demo|assist/i,
+    /ছাপ|লেবেল|প্রিন্ট|print|label/i,
+    /দেখা|একসঙ্গে|একসাথে|ব্যাচ|show|demo|together|batch/i,
+  ],
+];
+
 export function roleScene(path: RolePath) {
   const i = path.lesson;
   const partner = i === 2 || i === 3 ? "Kabir" : "Mira";
@@ -313,6 +353,7 @@ export function roleScene(path: RolePath) {
   }
 
   const sales = salesLesson(path.language, i);
+  const signs = path.language === "bn" ? bnSales[i] : [...enSales[i], conclusion[i]];
   const goal = [
     sales.prompt.replaceAll("Meera", partner),
     "Basic · ₹199 · " + sales.plans[0],
@@ -323,14 +364,14 @@ export function roleScene(path: RolePath) {
     retry: language.unsure,
     example: question,
     distractor: sales.replies[(sales.answer + 1 + n) % 3][0],
-    signs: [enSales[i][n]],
+    signs: [signs[n]],
   }));
   stages.push({
     prompt: language.decide,
     retry: language.unsure,
     example: sales.replies[sales.answer][0],
     distractor: sales.replies[(sales.answer + 1) % 3][0],
-    signs: [enSales[i][2], conclusion[i]],
+    signs: [signs[2], signs[3]],
   });
   return { partner, goal, stages, language, sales } as const;
 }
