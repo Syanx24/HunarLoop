@@ -26,38 +26,10 @@ import {
   SkillPicker,
   type Preferences,
 } from "./choices";
-import { skillById } from "./skills";
-
-const roles = [
-  { id: "student", label: "I’m a student", icon: BookOpen },
-  { id: "graduate", label: "I recently graduated", icon: GraduationCap },
-  { id: "working", label: "I’m working", icon: BriefcaseBusiness },
-  { id: "other", label: "Something else", icon: Sparkles },
-] as const;
-const goals = [
-  { id: "job", label: "Prepare for a new job", icon: Search },
-  { id: "work", label: "Get better at my current job", icon: Rocket },
-  { id: "explore", label: "Explore a new skill", icon: Compass },
-] as const;
-const steps = [
-  [
-    "Account",
-    "Create your account",
-    "Save your learning preferences on this computer.",
-  ],
-  ["About you", "What do you do?", "Pick the option that fits you best."],
-  [
-    "Your goal",
-    "What brings you here?",
-    "Choose your main reason for learning.",
-  ],
-  [
-    "First skill",
-    "What do you want to learn?",
-    "Choose a skill to start your learning path.",
-  ],
-  ["Practice plan", "Set up your path", "Choose a language for your lessons."],
-];
+import { skillCards } from "./skills";
+import { LanguagePicker as AppLanguagePicker, useLocale } from "./locale";
+import { accountIssue, onboardingText, type AccountIssue } from "@/lib/entry-onboarding";
+import styles from "./entry.module.css";
 
 export function Onboarding({
   login = false,
@@ -66,6 +38,20 @@ export function Onboarding({
   login?: boolean;
   preferred?: Skill;
 }) {
+  const { locale } = useLocale();
+  const t = onboardingText[locale];
+  const steps = [t.account, t.about, t.goal, t.skill, t.path];
+  const roles = [
+    { id: "student", label: t.roles[0], icon: BookOpen },
+    { id: "graduate", label: t.roles[1], icon: GraduationCap },
+    { id: "working", label: t.roles[2], icon: BriefcaseBusiness },
+    { id: "other", label: t.roles[3], icon: Sparkles },
+  ] as const;
+  const goals = [
+    { id: "job", label: t.goals[0], icon: Search },
+    { id: "work", label: t.goals[1], icon: Rocket },
+    { id: "explore", label: t.goals[2], icon: Compass },
+  ] as const;
   const router = useRouter();
   const [step, setStep] = useState(0);
   const [name, setName] = useState("");
@@ -79,7 +65,7 @@ export function Onboarding({
   });
   const [skill, setSkill] = useState(preferred);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
+  const [error, setError] = useState<AccountIssue>();
   const heading = useRef<HTMLHeadingElement>(null);
   const [label, title, hint] = steps[step];
   const last = step === steps.length - 1;
@@ -100,7 +86,7 @@ export function Onboarding({
   }, [step]);
 
   function move(index: number) {
-    setError("");
+    setError(undefined);
     setStep(index);
     setShow(false);
   }
@@ -108,10 +94,10 @@ export function Onboarding({
     e.preventDefault();
     if (busy || !ready) return;
     if (!login && !step && !name.trim())
-      return setError("Enter your name to continue.");
+      return setError("needName");
     if (!login && !last) return move(step + 1);
     setBusy(true);
-    setError("");
+    setError(undefined);
     try {
       if (login) await account({ action: "login", email, password });
       else if (role && goal && skill && prefs.language)
@@ -135,18 +121,21 @@ export function Onboarding({
     } catch (reason) {
       setBusy(false);
       if (!login) move(0);
-      setError(reason instanceof Error ? reason.message : "Please try again.");
+      setError(accountIssue(reason));
     }
   }
   return (
-    <div className="journey flow-bg">
+    <div className={"journey flow-bg " + styles.page} data-entry-locale={locale}>
       <header>
         <div className="site-bar wrap">
           <Brand />
-          <Link className="nav-link" href={login ? "/signup" : "/login"}>
-            {login ? "Sign up" : "Log in"}
-            <ArrowRight size={17} aria-hidden />
-          </Link>
+          <div className="access">
+            <AppLanguagePicker />
+            <Link className="nav-link" href={login ? "/signup" : "/login"}>
+              {login ? t.signup : t.login}
+              <ArrowRight size={17} aria-hidden />
+            </Link>
+          </div>
         </div>
       </header>
       <main className="flow-main">
@@ -154,14 +143,14 @@ export function Onboarding({
           <div className="flow-band friendly-band">
             <Companion key={step} pose="peek" />
             {step === 0 ? (
-              <Link href="/" className="round-back" aria-label="Back to home">
+              <Link href="/" className="round-back" aria-label={t.home}>
                 <ArrowLeft size={19} />
               </Link>
             ) : (
               <button
                 type="button"
                 className="round-back"
-                aria-label="Back"
+                aria-label={t.back}
                 onClick={() => move(step - 1)}
                 disabled={busy}
               >
@@ -169,12 +158,12 @@ export function Onboarding({
               </button>
             )}
             {login ? (
-              <strong>Log in</strong>
+              <strong>{t.login}</strong>
             ) : (
               <>
                 <div
                   className="step-track"
-                  aria-label={"Step " + (step + 1) + " of " + steps.length}
+                  aria-label={t.step + " " + (step + 1) + " / " + steps.length}
                   role="progressbar"
                   aria-valuenow={step + 1}
                   aria-valuemax={steps.length}
@@ -193,20 +182,24 @@ export function Onboarding({
           <form className="sheet" onSubmit={handleSubmit} method="post">
             <div className="step-in" key={step}>
               <h1 tabIndex={-1} ref={heading}>
-                {login ? "Welcome back" : last ? skillById(skill)?.name : title}
+                {login
+                  ? t.welcome
+                  : last
+                    ? skillCards(locale).find((item) => item.id === skill)?.name
+                    : title}
               </h1>
               <p>
                 {login
-                  ? "Log in to continue your practice."
+                  ? t.loginHint
                   : last && firstLanguage(skill)
-                    ? "Your lessons and practice are ready in this language."
+                    ? t.ready
                     : hint}
               </p>
               {step === 0 && (
                 <div className="fields">
                   {!login && (
                     <label>
-                      Your name
+                      {t.name}
                       <input
                         name="name"
                         required
@@ -214,18 +207,18 @@ export function Onboarding({
                         autoComplete="name"
                         value={name}
                         onChange={(e) => setName(e.target.value)}
-                        placeholder="First name or nickname"
+                        placeholder={t.yourName}
                       />
                     </label>
                   )}
                   <label>
-                    Email address
+                    {t.email}
                     <input
                       type="email"
                       name="email"
                       required
                       pattern=".+@.+\..+"
-                      title="Use a full email address such as you@example.com"
+                      title={t.email + " · you@example.com"}
                       maxLength={254}
                       autoComplete="username"
                       value={email}
@@ -234,7 +227,7 @@ export function Onboarding({
                     />
                   </label>
                   <div>
-                    <label htmlFor="password">Password</label>
+                    <label htmlFor="password">{t.password}</label>
                     <div className="password-field">
                       <input
                         id="password"
@@ -248,15 +241,11 @@ export function Onboarding({
                         }
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder={
-                          login
-                            ? "Enter your password"
-                            : "At least 8 characters"
-                        }
+                        placeholder={login ? t.enter : t.length}
                       />
                       <button
                         type="button"
-                        aria-label={show ? "Hide password" : "Show password"}
+                        aria-label={show ? t.hide : t.show}
                         onClick={() => setShow(!show)}
                       >
                         {show ? <EyeOff size={20} /> : <Eye size={20} />}
@@ -300,7 +289,7 @@ export function Onboarding({
             </div>
             {error && (
               <p role="alert" className="form-alert">
-                {error}
+                {t[error]}
               </p>
             )}
             <button
@@ -309,19 +298,19 @@ export function Onboarding({
               disabled={busy || !ready}
             >
               {busy
-                ? "Saving…"
+                ? t.save
                 : login
-                  ? "Log in"
+                  ? t.login
                   : last
-                    ? "Create account"
-                    : "Continue"}
+                    ? t.create
+                    : t.next}
               <ArrowRight size={19} aria-hidden />
             </button>
             {step === 0 && (
               <p className="account-switch">
-                {login ? "New to HunarLoop?" : "Already have an account?"}{" "}
+                {login ? t.newUser : t.existing}{" "}
                 <Link href={login ? "/signup" : "/login"}>
-                  {login ? "Sign up" : "Log in"}
+                  {login ? t.signup : t.login}
                 </Link>
               </p>
             )}

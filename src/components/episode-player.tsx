@@ -19,7 +19,8 @@ import {
   type Profile,
 } from "@/lib/profile";
 import { salesLesson } from "@/lib/sales";
-import { skillById, languageNames } from "./skills";
+import { skillById, localizedLanguageName } from "./skills";
+import { useLocale } from "./locale";
 import { Companion } from "./companion";
 import { usePodcast } from "./use-podcast";
 import styles from "./episode-player.module.css";
@@ -42,9 +43,10 @@ function time(seconds: number) {
 
 export function EpisodePlayer(props: Props) {
   const { skill, language } = props.profile;
-  const preference = "hunarloop.podcast." + skill + "." + language;
+  const { locale } = useLocale();
+  const preference = "hunarloop.podcast." + skill + "." + language + "." + locale;
   const [spoken, setSpoken] = useState<SpokenLanguage>(() => {
-    const initial = spokenLanguages.find((l) => l === language) ?? "en";
+    const initial = skill === "sales" ? spokenLanguages.find((l) => l === language) ?? locale : locale;
     try {
       const saved = sessionStorage.getItem(preference);
       return spokenLanguages.find((l) => l === saved) ?? initial;
@@ -78,7 +80,8 @@ function Conversation({
   change: (next: SpokenLanguage) => void;
 }) {
   const { skill, language } = profile;
-  const course = skillById(skill)!;
+  const { t, locale } = useLocale();
+  const course = skillById(skill, locale)!;
   const sale = skill === "sales" ? salesLesson(spoken, lesson) : null;
   const lang = spoken === "hinglish" ? "hi" : spoken;
   const {
@@ -119,23 +122,23 @@ function Conversation({
 
   return (
     <main className={"lesson-main tone-" + skill + " " + styles.layout}>
-      <section className={styles.console} aria-label="Lesson podcast">
+      <section className={styles.console} aria-label={t("Lesson podcast")}>
         <div className={styles.cover}>
           <div className={styles.topline}>
             <div className={styles.label}>
               <Headphones size={18} aria-hidden />
-              Lesson {lesson + 1} · Podcast
+              {t("Lesson")} {lesson + 1} · {t("Podcast")}
             </div>
             <label className={styles.languages}>
               <Languages size={16} aria-hidden />
               <select
                 value={spoken}
-                aria-label="Podcast language"
+                aria-label={t("Podcast language")}
                 onChange={(e) => change(e.target.value as SpokenLanguage)}
               >
                 {spokenLanguages.map((id) => (
                   <option key={id} value={id}>
-                    {languageNames[id]}
+                    {localizedLanguageName(id, locale)}
                   </option>
                 ))}
               </select>
@@ -144,8 +147,8 @@ function Conversation({
           </div>
           <h1 lang={sale?.lang}>{sale?.title ?? course.lessons[lesson][0]}</h1>
           <p>
-            {course.name} · {languageNames[language]}
-            {skill === "sales" && language !== spoken ? " practice" : ""}
+            {course.name} · {localizedLanguageName(language, locale)}
+            {skill === "sales" && language !== spoken ? " " + t("Practice") : ""}
           </p>
           <div className={styles.studio} aria-hidden>
             <div data-speaking={playing && active % 2 === 0}>
@@ -165,16 +168,16 @@ function Conversation({
             Mira &amp; Kabir
           </div>
           <div aria-live="polite" className={styles.mode}>
-            {mode}
+            {mode === "Sarvam Bulbul" ? mode : t(mode)}
           </div>
           <audio ref={audio} preload="metadata" {...events} />
           {textOnly ? (
             <p role="status">
               {lines.length
-                ? "This language needs Sarvam for audio. Read along or switch to the English recording."
-                : "We couldn’t load this transcript. Try another language."}
+                ? (locale === "en" ? "Read the conversation or switch to the English recording." : t("Transcript only"))
+                : t("Transcript unavailable.")}
               <button className={styles.link} onClick={() => change("en")}>
-                Switch to English
+                {t("Switch to English")}
               </button>
             </p>
           ) : (
@@ -183,8 +186,8 @@ function Conversation({
                 <span>{time(elapsed)}</span>
                 <input
                   type="range"
-                  aria-label="Podcast position"
-                  aria-valuetext={time(elapsed) + " of " + time(duration)}
+                  aria-label={t("Podcast position")}
+                  aria-valuetext={time(elapsed) + " / " + time(duration)}
                   min="0"
                   max={duration || 1}
                   step="0.01"
@@ -201,14 +204,14 @@ function Conversation({
               </div>
               <div className={styles.actions}>
                 <button
-                  aria-label="Restart podcast"
+                  aria-label={t("Restart podcast")}
                   disabled={!track || loading}
                   onClick={() => seek(0)}
                 >
                   <RotateCcw size={19} />
                 </button>
                 <button
-                  aria-label="Previous speaker"
+                  aria-label={t("Previous speaker")}
                   disabled={!track || loading || active === 0}
                   onClick={() => track && seek(track.cues[active - 1])}
                 >
@@ -219,12 +222,12 @@ function Conversation({
                   disabled={!canPlay}
                   aria-label={
                     loading
-                      ? "Preparing podcast"
+                      ? t("Preparing podcast")
                       : playing
-                        ? "Pause podcast"
+                        ? t("Pause podcast")
                         : ended
-                          ? "Replay podcast"
-                          : "Play podcast"
+                          ? t("Replay podcast")
+                          : t("Play podcast")
                   }
                   onClick={() =>
                     playing ? audio.current?.pause() : void play()
@@ -239,14 +242,14 @@ function Conversation({
                   )}
                 </button>
                 <button
-                  aria-label="Next speaker"
+                  aria-label={t("Next speaker")}
                   disabled={!track || loading || active >= lines.length - 1}
                   onClick={() => track && seek(track.cues[active + 1])}
                 >
                   <SkipForward size={20} fill="currentColor" />
                 </button>
                 <button
-                  aria-label={"Playback speed, " + rate + " times"}
+                  aria-label={t("Playback speed") + ", " + rate + (locale === "en" ? " times" : "×")}
                   disabled={loading}
                   onClick={changeRate}
                 >
@@ -255,31 +258,31 @@ function Conversation({
               </div>
               {failed ? (
                 <p role="status">
-                  Audio unavailable. You can read the conversation and continue.
+                  {t("Audio unavailable")} · {t("Listen or read, then put it into practice.")}
                 </p>
               ) : needsTap ? (
-                <p role="status">Press play to start the audio.</p>
+                <p role="status">{t("Press play to start the audio.")}</p>
               ) : null}
               {retry && !loading && (
                 <button
                   className={styles.link}
                   onClick={() => void play(undefined, true)}
                 >
-                  Retry Bulbul
+                  {t("Retry Bulbul")}
                 </button>
               )}
             </>
           )}
         </div>
       </section>
-      <section className={styles.reading} aria-label="Podcast transcript">
-        <h2>Follow along</h2>
+      <section className={styles.reading} aria-label={t("Podcast transcript")}>
+        <h2>{t("Follow along")}</h2>
         <p>
           {lines.length
-            ? "Listen or read, then put it into practice."
+            ? t("Listen or read, then put it into practice.")
             : details
-              ? "Transcript unavailable."
-              : "Loading the conversation…"}
+              ? t("Transcript unavailable.")
+              : t("Loading the conversation…")}
         </p>
         <ol>
           {lines.map((line, i) => (
@@ -294,9 +297,9 @@ function Conversation({
                   {(track || details?.available) && (
                     <small>
                       {playing && i === active ? (
-                        <AudioLines size={15} aria-label="Speaking" />
+                        <AudioLines size={15} aria-label={t("Speaking")} />
                       ) : (
-                        <Play size={11} aria-label="Play from" />
+                        <Play size={11} aria-label={t("Play from")} />
                       )}
                       {track && time(track.cues[i])}
                     </small>
@@ -317,7 +320,7 @@ function Conversation({
           onClick={onPractice}
           disabled={busy || !lines.length}
         >
-          {busy ? "Opening practice…" : "Start practice"}
+          {busy ? t("Saving…") : t("Start practice")}
           <ArrowRight size={18} aria-hidden />
         </button>
       </section>

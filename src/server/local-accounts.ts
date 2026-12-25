@@ -6,6 +6,8 @@ import { dataDirectory } from "./data-directory";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
+import { activityCount, position } from "@/lib/profile";
+import { createJourney, withJourney, recordActivity } from "./progress";
 import {
   allowedLanguages,
   lessonCount,
@@ -51,6 +53,13 @@ const action = z.discriminatedUnion("action", [
     .refine(validTrack),
   z.strictObject({ action: z.literal("login"), email, password }),
   z.strictObject({ action: z.literal("logout") }),
+  z.strictObject({
+    action: z.literal("activity"),
+    ...track,
+    step: z.int().min(0).lt(activityCount),
+    result: z.enum(["pass", "miss"]),
+    score: z.int().min(0).max(100).optional(),
+  }).refine(validTrack),
   z
     .strictObject({
       action: z.literal("update"),
@@ -95,12 +104,13 @@ function openAccounts() {
 
 function migrate(db: DatabaseSync) {
   const version = () => db.prepare("PRAGMA user_version").get()?.user_version;
-  if (version() === 2) return;
+  if (version() === 3) return;
 
   transaction(db, () => {
     // Another tab may have finished upgrading while we acquired the lock.
     const previous = version();
-    if (previous === 2) return;
+    if (previous === 3) return;
+    if (previous === 2) return createJourney(db);
     if (previous !== 0 && previous !== 1)
       throw new Error("Unsupported account database version.");
 
@@ -154,7 +164,7 @@ function migrate(db: DatabaseSync) {
         DROP TABLE lesson_progress_v1;
       `);
     }
-    db.exec("PRAGMA user_version = 2");
+    createJourney(db);
   });
 }
 
@@ -204,7 +214,7 @@ function readProfile(db: DatabaseSync, key: Buffer | null): Profile | null {
   `,
     )
     .get(key, Date.now());
-  return row ? profile.parse(row) : null;
+  return row ? withJourney(db, profile.parse(row)) : null;
 }
 
 export function currentProfile(token?: string): Profile | null {
@@ -269,6 +279,14 @@ export async function changeAccount(
             409,
             "Your learning path changed. Reload and try again.",
           );
+        if (input.action === "activity") {
+          if (input.step > position(current))
+            throw new AccountError(409, "Complete the previous activity first.");
+          recordActivity(db, current, input);
+          return { profile: readProfile(db, oldKey) };
+        }
+        if (current.journey)
+          throw new AccountError(409, "Resume your activity on the new path.");
         if (input.lesson > current.completed)
           throw new AccountError(409, "Complete the previous lesson first.");
         if (input.lesson < current.completed) return { profile: current };

@@ -1,0 +1,27 @@
+.top.top {
+  flex-wrap: wrap;
+  gap: 12px;
+  height: auto;
+  padding-block: 16px;
+}
+
+.tools.tools {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+@media (max-width: 620px) {
+  .tools.tools {
+    width: 100%;
+    justify-content: space-between;
+    gap: 6px;
+  }
+
+  .tools :global(.wide) {
+    display: none;
+  }
+
+  .tools :global(.display-language) {
+    max-width: 42%;
+  }
+}

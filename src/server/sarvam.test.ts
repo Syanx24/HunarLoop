@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { assess, configured, synthesize, transcribe } from "./sarvam";
+import { examples } from "@/lib/scenario";
+import { spokenLanguages } from "@/lib/profile";
 
 vi.mock("server-only", () => ({}));
 
@@ -190,6 +192,21 @@ describe("Sarvam REST adapter", () => {
       output_audio_codec: "mp3",
       text: "What about R42?",
     });
+  });
+
+  it.each(spokenLanguages)("keeps assessment and speech in the chosen %s language", async (language) => {
+    const answer = examples[language][2].text;
+    respond("accurate", answer, "R42?");
+    const result = await assess(answer, language);
+    expect(result.verdict).toBe("accurate");
+    if (language !== "en" && language !== "hinglish") {
+      expect(result.feedback).toBe(examples[language][2].feedback);
+    }
+    send.mockResolvedValueOnce(Response.json({ transcript: answer }));
+    expect(await transcribe(wav, language)).toBe(answer);
+    const upload = send.mock.calls.at(-1)![1]!.body as FormData;
+    expect(upload.get("language_code")).toBe(language === "hinglish" ? "unknown" : language + "-IN");
+    expect(upload.get("mode")).toBe(language === "hinglish" ? "codemix" : "transcribe");
   });
 
   it("rejects a wrong audio container", async () => {

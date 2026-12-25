@@ -1,12 +1,15 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
+import { spokenLanguages } from "@/lib/profile";
+import { fixedPromptAudio } from "@/server/podcast";
+import { customerVoice } from "@/server/voices";
 import { validRecording } from "@/server/audio";
 import { assess, configured, synthesize, transcribe } from "@/server/sarvam";
 import { question, type Language } from "@/lib/scenario";
 
 export const runtime = "nodejs";
 
-const language = z.enum(["en", "hinglish"]);
+const language = z.enum(spokenLanguages);
 const action = z.discriminatedUnion("kind", [
   z
     .object({
@@ -116,6 +119,7 @@ export async function POST(req: Request) {
     if (entry.until < now) requests.delete(id);
   for (const [id, entry] of speech) if (entry.until < now) speech.delete(id);
   while (calls.length && calls[0] < now - 60_000) calls.shift();
+  let audioType = "audio/mpeg";
   let perform: () => Promise<Payload>;
   let fingerprint: string;
   try {
@@ -163,10 +167,28 @@ export async function POST(req: Request) {
             : speech.get(input.speechId);
         if (!line || line.language !== input.language)
           return error("This audio has expired. Try a new turn.", 404);
-        perform = async () => ({
-          status: 200,
-          data: await synthesize(line.text, line.language),
-        });
+        if (input.speechId === "prompt") {
+          audioType = "audio/wav";
+          const lang = line.language;
+          perform = async () => ({
+            status: 200,
+            data: await fixedPromptAudio({
+              model: "bulbul:v4-flash",
+              text: question[lang],
+              speaker: customerVoice(lang),
+              language_code: (lang === "hinglish" ? "hi" : lang) + "-IN",
+              output_audio_codec: "wav",
+              speech_sample_rate: 24000,
+              pace: 1,
+              temperature: 0.6,
+            }, true),
+          });
+        } else {
+          perform = async () => ({
+            status: 200,
+            data: await synthesize(line.text, line.language),
+          });
+        }
       }
     }
   } catch {
@@ -191,7 +213,7 @@ export async function POST(req: Request) {
   if (data instanceof Uint8Array)
     return new Response(new Uint8Array(data), {
       status,
-      headers: { ...headers, "Content-Type": "audio/mpeg" },
+      headers: { ...headers, "Content-Type": audioType },
     });
   return Response.json(data, { status, headers });
 }

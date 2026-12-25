@@ -4,6 +4,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { LoaderCircle, Pause, Volume2 } from "lucide-react";
 import { api } from "@/lib/client";
 import type { Language } from "@/lib/scenario";
+import { demoCopy } from "@/lib/demo-copy";
+import { useLocale } from "./locale";
 import { Button } from "./ui/button";
 
 export function Player({
@@ -15,6 +17,8 @@ export function Player({
   language: Language;
   automatic: boolean;
 }) {
+  const { t, locale } = useLocale();
+  const d = demoCopy(locale);
   const [state, setState] = useState<"idle" | "loading" | "playing" | "error">(
     "idle",
   );
@@ -51,7 +55,7 @@ export function Player({
     } finally {
       if (request.current === ctl) request.current = null;
     }
-  }, [id, language]);
+  }, [id, language, setState]);
 
   useEffect(() => {
     const timer = automatic ? window.setTimeout(play, 200) : undefined;
@@ -75,7 +79,7 @@ export function Player({
       <Button
         variant="icon"
         disabled={loading}
-        aria-label={playing ? "Pause customer audio" : "Play customer audio"}
+        aria-label={playing ? d("Pause customer audio") : d("Play customer audio")}
         onClick={() => {
           if (!playing) void play();
           else {
@@ -92,7 +96,7 @@ export function Player({
           <Volume2 />
         )}
       </Button>
-      {state === "error" && <small role="status">Audio unavailable</small>}
+      {state === "error" && <small role="status">{t("Audio unavailable")}</small>}
     </div>
   );
 }

@@ -1,6 +1,21 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 
+import { collectReward, expectPath, mini, resume, seedSteps } from "./activity-flow";
+
+const answers = {
+  dsa: [
+    [[1], [2, 0, 1], [2], [3, 2]],
+    [[0], [1, 2, 0], [1], [0, 3]],
+    [[2], [1, 0, 2], [0], [1, 2]],
+  ],
+  aiml: [
+    [[1], [1, 0], [2], [2, 1]],
+    [[2], [2, 1], [0], [0, 3]],
+    [[0], [0, 2], [1], [1, 0]],
+  ],
+};
+
 const headers = { Origin: "http://127.0.0.1:3137" };
 
 async function signup(page: Page, skill: "dsa" | "aiml", language: string) {
@@ -46,28 +61,32 @@ async function solve(
   right: string,
   preview: string,
 ) {
-  const start = index === 0 ? "Start lesson" : "Continue learning";
-  await expect(
-    page.getByRole("heading", { level: 2, name: title, exact: true }),
-  ).toBeVisible();
-  const roadmap = page.locator(".roadmap button");
-  await expect(roadmap).toHaveCount(6);
-  await expect(roadmap.nth(index)).toHaveAccessibleName(new RegExp(title));
-  await expect(roadmap.nth(index)).toBeEnabled();
-  await expect(page.locator(".roadmap button:disabled")).toHaveCount(5 - index);
-  await page.getByRole("button", { name: start, exact: true }).click();
-  await page
-    .getByRole("button", { name: "Start practice", exact: true })
-    .click();
+  const skill = (await (await page.request.get("/api/account")).json()).profile
+    .skill as keyof typeof answers;
+  const stage = Math.floor(index / 2);
+  const [first, sequence, second, fix] = answers[skill][stage];
+  const start = index * 4;
+  const practice = start + (index % 2 ? 2 : 3);
+  await expectPath(page, start);
+  await expect(page.locator('[data-step-id="' + start + '"]'))
+    .toHaveAccessibleName(new RegExp(title));
+  await resume(page, start);
+  if (index % 2 === 0) {
+    await mini(page, start);
+    await mini(page, start + 1, first);
+    await page.getByRole("button", { name: "Start practice", exact: true }).click();
+  } else {
+    await mini(page, start, sequence);
+    await mini(page, start + 1, second);
+  }
+  await expect(page.locator('[data-activity="' + practice + '"]')).toBeVisible();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(title);
   await expect(page.locator("pre code")).toContainText(snippet);
   const check = page.getByRole("button", { name: "Check answer" });
   await expect(check).toBeDisabled();
   if (index === 0) {
     await page.reload();
-    await page
-      .getByRole("button", { name: "Continue practice", exact: true })
-      .click();
+    await resume(page, practice);
     await expect(check).toBeDisabled();
   }
   await capture(page, "challenge-" + index);
@@ -78,7 +97,7 @@ async function solve(
   const progress = await page.request.get("/api/account");
   expect((await progress.json()).profile).toMatchObject({
     completed: index,
-    readyForPractice: true,
+    journey: { cursor: practice },
   });
   await page.getByRole("button", { name: "Try again" }).click();
   await expect(check).toBeDisabled();
@@ -91,21 +110,20 @@ async function solve(
   ).toBeVisible();
   await capture(page, "feedback-" + index);
   await page.getByRole("button", { name: "Back to my path" }).click();
-  const next = index === 5 ? "Practise again" : "Continue learning";
-  await expect(
-    page.getByText(index + 1 + " of 6 complete", { exact: true }),
-  ).toBeVisible();
-  if (index === 5) {
-    await expect(
-      page.getByRole("heading", { name: "Path complete!" }),
-    ).toBeVisible();
+  await expectPath(page, practice + 1);
+  if (index % 2) {
+    await resume(page, practice + 1);
+    await mini(page, practice + 1, fix);
+    await collectReward(page, practice + 1);
   }
-  await expect(
-    page.getByRole("button", { name: next, exact: true }),
-  ).toBeVisible();
+  if (index === 5) {
+    await expect(page.getByRole("heading", { name: "Path complete!" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Practise again" })).toBeVisible();
+  }
   const saved = await page.request.get("/api/account");
   expect((await saved.json()).profile).toMatchObject({
     completed: index + 1,
+    journey: { cursor: start + 4 },
     readyForPractice: false,
   });
 }
@@ -113,7 +131,7 @@ async function solve(
 test("DSA progresses from array indexing to a sliding window in C++", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await signup(page, "dsa", "cpp");
   await solve(
     page,
@@ -174,6 +192,7 @@ test("DSA progresses from array indexing to a sliding window in C++", async ({
 test("DSA uses the selected language for the code preview", async ({
   page,
 }) => {
+  test.setTimeout(90_000);
   await signup(page, "dsa", "c");
   for (const [language, print] of [
     ["c", 'printf("%d",'],
@@ -188,8 +207,8 @@ test("DSA uses the selected language for the code preview", async ({
       await expect(update).toBeOK();
       await page.reload();
     }
-    await page.getByRole("button", { name: "Start lesson" }).click();
-    await page.getByRole("button", { name: "Start practice" }).click();
+    await seedSteps(page, "dsa", language, 0, 3);
+    await resume(page, 3);
     await page.getByRole("radio", { name: "stock[2]" }).check();
     await expect(page.locator("pre code")).toContainText(print);
     await expect(page.locator("pre mark")).toHaveText("stock[2]");
@@ -199,7 +218,7 @@ test("DSA uses the selected language for the code preview", async ({
 test("Python ML progresses from identifying labels to evaluating predictions", async ({
   page,
 }) => {
-  test.setTimeout(120_000);
+  test.setTimeout(240_000);
   await signup(page, "aiml", "python");
   await solve(
     page,

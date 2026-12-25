@@ -16,56 +16,6 @@
   html[data-scroll-behavior="smooth"] {
     scroll-behavior: smooth;
   }
-  /* A short segmented ring opens around a new screen. */
-  :is(
-    .landing-main,
-    .lesson-main,
-    .path-main,
-    .flow-main:has(.flow-shell)
-  )::after {
-    content: "";
-    position: fixed;
-    top: 50%;
-    left: 50%;
-    z-index: 30;
-    width: 155vmax;
-    aspect-ratio: 1;
-    border-radius: 50%;
-    pointer-events: none;
-    visibility: hidden;
-    background: conic-gradient(
-      from 30deg,
-      var(--gold) 0 26%,
-      var(--coral) 26% 49%,
-      var(--lavender) 49% 73%,
-      var(--teal) 73%
-    );
-    mask-image: radial-gradient(
-      closest-side,
-      transparent 81%,
-      #000 81.4% 99.6%,
-      transparent 100%
-    );
-    animation: open-ring 470ms cubic-bezier(0.29, 0.08, 0.18, 1);
-  }
-  @keyframes open-ring {
-    0% {
-      visibility: visible;
-      transform: translate(-50%, -50%) scale(0.015) rotate(-80deg);
-      opacity: 0;
-    }
-    15% {
-      opacity: 0.88;
-    }
-    55% {
-      opacity: 0.72;
-    }
-    100% {
-      visibility: visible;
-      transform: translate(-50%, -50%) scale(1.22) rotate(27deg);
-      opacity: 0;
-    }
-  }
   .shape-pop {
     position: absolute;
     width: 0;

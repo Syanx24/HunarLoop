@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
+import { collectReward, expectPath, mini, resume, seedSteps } from "./activity-flow";
 import { allowedLanguages } from "../src/lib/profile";
 
 async function select(
@@ -40,106 +41,120 @@ async function snapshot(page: Page, file: string) {
   ).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-async function startEpisode(page: Page, index: number) {
-  await expect(
-    page.getByText(index + " of 6 complete", { exact: true }),
-  ).toBeVisible();
-  const steps = page.locator(".roadmap button");
-  await expect(steps).toHaveCount(6);
-  await expect(steps.nth(index)).toBeEnabled();
-  await expect(page.locator(".roadmap button:disabled")).toHaveCount(5 - index);
-  const name = index === 0 ? "Start lesson" : "Continue learning";
-  await page.getByRole("button", { name, exact: true }).click();
-  await page
-    .getByRole("button", { name: "Start practice", exact: true })
-    .click();
-}
-
 async function expectComplete(page: Page) {
-  await expect(
-    page.getByText("6 of 6 complete", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Path complete!" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Practise again" }),
-  ).toBeVisible();
-  await expect(page.locator(".roadmap button:disabled")).toHaveCount(0);
+  await expectPath(page, 24);
+  await expect(page.getByRole("heading", { name: "Path complete!" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Practise again" })).toBeVisible();
+  await expect(page.getByText("330 XP", { exact: true })).toBeVisible();
 }
 
-test("English communication completes six lessons including the callback", async ({
-  page,
-}) => {
-  test.setTimeout(90_000);
+// Playwright starts a separate server without a Sarvam key. Every guided
+// sample follows the real three-turn route and the same grading rules.
+async function guidedCall(page: Page, step: number, failFirst = false) {
+  const scene = page.locator("[data-roleplay]");
+  const report = page.locator("[data-role-report]");
+  await page.getByRole("button", { name: "Start call" }).click();
+  for (const fail of failFirst ? [true, false] : [false]) {
+    for (let i = 1; i <= 3; i++) {
+      await expect(scene.getByText(i + " / 3", { exact: true })).toBeVisible();
+      await expect(scene.getByText("Guided practice")).toBeVisible();
+      const samples = scene.locator("details[open] button");
+      if (step === 11 && i === 2) {
+        await expect(samples.first()).toContainText("status SMS");
+        await expect(samples.last()).toContainText("definitely");
+      }
+      await (fail ? samples.last() : samples.first()).click();
+    }
+    await expect(report.locator("[data-pass]")).toHaveAttribute(
+      "data-pass", String(!fail),
+    );
+    await expect(report.locator("progress")).toHaveCount(6);
+    if (fail) {
+      await expect(report.getByRole("button", { name: "Finish lesson" })).toHaveCount(0);
+      await report.getByRole("button", { name: "Try again" }).click();
+    }
+  }
+  await report.getByRole("button", { name: "Finish lesson" }).click();
+  if (step % 8 === 7) await collectReward(page, step);
+}
+
+test("English communication completes 24 activities including a callback retry", async ({ page }) => {
+  test.setTimeout(200_000);
   const button = (name: string | RegExp) => page.getByRole("button", { name });
   await select(page, "communication", "en", true);
-  await expect(button(/Ask for clarification/)).toBeDisabled();
   const replies = [
     /The figures are in/,
     /Do you need online/,
-    /bank hasn’t confirmed/,
+    null,
     /The chart covers/,
     /I’m on the returns desk/,
     /Priya, can you/,
   ];
-  for (const [index, answer] of replies.entries()) {
-    await startEpisode(page, index);
-    if (index === 0) {
-      await button(/Almost done/).click();
-      await expect(page.getByText("One thing to fix")).toBeVisible();
-      await button("Try again").click();
-    }
-    if (index === 2) {
-      await expect(page.getByLabel("Practice language")).toHaveCount(0);
-      await button(/your money back/).click();
-      await expect(button("Back to my path")).toHaveCount(0);
-      await button("Try again").click();
-    }
-    await button(answer).click();
-    if (index !== 2) {
+  for (let stage = 0; stage < 3; stage++) {
+    const start = stage * 8;
+    await resume(page, start);
+    await mini(page, start);
+    await mini(page, start + 1, [[1], [2], [0]][stage]);
+    await button("Start practice").click();
+    const first = replies[stage * 2];
+    if (first) {
+      if (stage === 0) {
+        await button(/Almost done/).click();
+        await expect(page.getByText("One thing to fix")).toBeVisible();
+        await button("Try again").click();
+      }
+      await button(first).click();
       await expect(page.getByText("Clear communication")).toBeVisible();
+      if (stage === 0) await snapshot(page, "feedback-0");
+      await button("Back to my path").click();
+      await resume(page, start + 4);
+    } else {
+      await guidedCall(page, start + 3, true);
     }
-    if (index === 0 || index === 5) await snapshot(page, "feedback-" + index);
+    await mini(page, start + 4, [2, 0, 1]);
+    await mini(page, start + 5, [stage]);
+    await button(replies[stage * 2 + 1]!).click();
+    await expect(page.getByText("Clear communication")).toBeVisible();
+    if (stage === 2) await snapshot(page, "feedback-5");
     await button("Back to my path").click();
-    await expect(
-      page.getByText(index + 1 + " of 6 complete", { exact: true }),
-    ).toBeVisible();
+    await resume(page, start + 7);
+    await guidedCall(page, start + 7);
   }
-
   await expectComplete(page);
   await page.reload();
   await expectComplete(page);
 });
 
-test("sales opens all ten localizations and progresses independently in Bengali", async ({
-  page,
-}) => {
-  test.setTimeout(120000);
+test("sales opens all ten localizations and progresses independently in Bengali", async ({ page }) => {
+  test.setTimeout(240_000);
   await page.setViewportSize({ width: 360, height: 800 });
   const titles = new Set<string>();
   const languages = allowedLanguages.sales;
   expect(languages).toHaveLength(10);
   for (const language of languages) {
     await select(page, "sales", language, language === languages[0]);
-    await startEpisode(page, 0);
-    const screen = page.locator('[data-sales-lesson="0"]');
-    await expect(screen).toBeVisible();
+    await seedSteps(page, "sales", language, 0, 3);
+    await resume(page, 3);
+    await expect(page.locator('[data-sales-lesson="0"]')).toBeVisible();
     const title = await page.getByRole("heading", { level: 1 }).innerText();
     titles.add(title);
     await snapshot(page, "sales-" + language);
   }
   expect(titles.size).toBeGreaterThanOrEqual(9);
   await select(page, "sales", "bn");
-  // The localization pass already confirmed lesson one’s theory for each
-  // language. Returning to Bengali should resume at the exercise.
   for (const [index, correct] of [0, 2, 1, 2, 0, 1].entries()) {
+    const start = index * 4;
     if (index === 0) {
-      await page
-        .getByRole("button", { name: "Continue practice", exact: true })
-        .click();
+      await resume(page, 3);
+    } else if (index % 2 === 0) {
+      await resume(page, start);
+      await mini(page, start);
+      await mini(page, start + 1, [(index + 1) % 3]);
+      await page.getByRole("button", { name: "Start practice" }).click();
     } else {
-      await startEpisode(page, index);
+      await resume(page, start);
+      await mini(page, start, [[2, 0], [0, 1], [1, 2]][Math.floor(index / 2)]);
+      await mini(page, start + 1, [(index + 1) % 3]);
     }
     const screen = page.locator('[data-sales-lesson="' + index + '"]');
     await expect(screen).toHaveAttribute("lang", "bn");
@@ -152,18 +167,14 @@ test("sales opens all ten localizations and progresses independently in Bengali"
     await expect(screen.locator('[data-pass="true"]')).toBeVisible();
     await snapshot(page, "feedback-bn-" + index);
     await screen.locator("button.filled").click();
-    await expect(
-      page.getByText(index + 1 + " of 6 complete", { exact: true }),
-    ).toBeVisible();
+    if (index % 2) {
+      await resume(page, start + 3);
+      await guidedCall(page, start + 3);
+    }
   }
   await expectComplete(page);
   await select(page, "sales", "en");
-  await expect(
-    page.getByText("0 of 6 complete", { exact: true }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "Continue practice" }),
-  ).toBeVisible();
+  await expectPath(page, 3);
   await select(page, "sales", "bn");
   await expectComplete(page);
 });

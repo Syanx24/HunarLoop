@@ -1,0 +1,109 @@
+.page :global(.access) {
+  gap: clamp(12px, 1.6vw, 22px);
+}
+
+.page :global(.site-bar) {
+  gap: 12px;
+}
+
+.page :global(.site-bar) nav {
+  gap: clamp(18px, 2.2vw, 36px);
+}
+
+.page:not([data-entry-locale="en"]) :global(.hero) h1 {
+  font-size: clamp(38px, 4.7vw, 66px);
+  line-height: 1.28;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.page[data-entry-locale="ta"] :global(.hero) h1,
+.page[data-entry-locale="ml"] :global(.hero) h1 {
+  font-size: clamp(30px, 3.7vw, 52px);
+  line-height: 1.4;
+}
+
+.page:not([data-entry-locale="en"]) :is(h2, h3, summary, label, :global(.step-in) h1) {
+  line-height: 1.4;
+  letter-spacing: normal;
+  overflow-wrap: anywhere;
+}
+
+.page :is(:global(.hero-copy), :global(.how-section) li, :global(.faq-section) > div) {
+  min-width: 0;
+}
+
+.page :global(.hero-copy) em,
+.page :global(.pill) {
+  max-width: 100%;
+}
+
+@media (max-width: 1060px) {
+  .page :global(.site-bar) nav {
+    display: none;
+  }
+}
+
+@media (max-width: 700px) {
+  .page:not([data-entry-locale="en"]) :global(.hero) h1 {
+    font-size: clamp(30px, 9.2vw, 56px);
+  }
+
+  .page[data-entry-locale="ta"] :global(.hero) h1,
+  .page[data-entry-locale="ml"] :global(.hero) h1 {
+    font-size: clamp(23px, 7vw, 48px);
+  }
+}
+
+@media (max-width: 560px) {
+  .page :global(.site-bar) {
+    gap: 6px;
+  }
+
+  .page :global(.access) {
+    gap: 8px;
+  }
+
+  .page :global(.access) :global(.display-language) > span,
+  .page :global(.nav-link) svg,
+  .page :global(.access) > a:global(.pill) svg {
+    display: none;
+  }
+
+  .page :global(.access) > a:global(.pill) {
+    padding-inline: 11px;
+  }
+  .page :global(.access) :global(.display-language) {
+    width: 38px;
+    min-height: 38px;
+    padding: 0;
+  }
+
+  .page :global(.access) > a {
+    font-size: 14px;
+    text-align: center;
+    overflow-wrap: anywhere;
+    max-width: 25vw;
+  }
+
+  .page :global(.logo) {
+    font-size: 19px;
+    gap: 4px;
+    white-space: nowrap;
+  }
+
+  .page :global(.logo) svg {
+    width: 32px;
+  }
+}
+
+@media (max-width: 355px) {
+  .page :global(.site-bar) :global(.logo) span {
+    display: none;
+  }
+}
+@media (max-width: 480px) {
+  .page:not([data-entry-locale="en"]) :global(.site-bar):has(:global(.access)) :global(.logo) span {
+    display: none;
+  }
+}

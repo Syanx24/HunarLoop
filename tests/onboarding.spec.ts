@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { mini } from "./activity-flow";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
 async function capture(page: Page, info: TestInfo, name: string) {
@@ -100,7 +101,7 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   const radio = (name: string) =>
     page.getByRole("radio", { name, exact: true });
   const choose = (name: string) =>
-    page.getByText(name, { exact: true }).click();
+    page.getByRole("main").getByText(name, { exact: true }).click();
   await page.goto("/");
   await page.getByRole("link", { name: /AI & ML/ }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(
@@ -142,6 +143,8 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Ria!");
   await capture(page, info, "path");
   await button("Start lesson").click();
+  await mini(page, 0);
+  await mini(page, 1, [1]);
   await capture(page, info, "podcast");
   await button("Start practice").click();
   await expect(page.locator('[data-sales-lesson="0"]')).toBeVisible();
@@ -158,9 +161,9 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   );
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button("Log in").click();
-  await expect(button("Continue practice")).toBeVisible();
-  await expect(page.getByText("Hinglish")).toBeVisible();
-  await expect(page.getByText("0 of 6 complete")).toBeVisible();
+  await expect(button("Continue learning")).toBeVisible();
+  await expect(page.locator(".path-title").getByText("Hinglish")).toBeVisible();
+  await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
   await button("Change skill").click();
   await choose("Communication skills");
   await button("Continue").click();
@@ -178,7 +181,7 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   await expect(
     page.getByRole("heading", { name: "Give a clear update" }),
   ).toBeVisible();
-  await expect(page.getByText("English")).toBeVisible();
+  await expect(page.locator(".path-title").getByText("English")).toBeVisible();
   await page.getByRole("link", { name: "HunarLoop home" }).click();
   await expect(
     page.getByRole("link", { name: "My path", exact: true }).first(),

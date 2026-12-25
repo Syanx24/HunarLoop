@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { expectPath, resume, seedSteps } from "./activity-flow";
 
 test("podcast playback, transcript navigation and first earned milestone", async ({
   page,
@@ -31,7 +32,10 @@ test("podcast playback, transcript navigation and first earned milestone", async
   };
   await page.goto("/learn");
   await expect(button("Start lesson")).toBeEnabled();
-  await page.locator(".roadmap button").first().click();
+  await seedSteps(page, "communication", "en", 0, 2);
+  await expect(button("Continue learning")).toBeEnabled();
+  const podcast = page.locator('[data-step-id="2"]');
+  await podcast.click();
   await expect(
     page.getByRole("heading", { name: "Give a clear update" }),
   ).toBeVisible();
@@ -63,34 +67,41 @@ test("podcast playback, transcript navigation and first earned milestone", async
   await button("Restart podcast").click();
   await expect(media).toHaveJSProperty("currentTime", 0);
   await button("My path").click();
-  await expect(button("Start lesson")).toBeEnabled();
+  await expectPath(page, 2);
   // A missing audio file should leave the full lesson accessible to read.
   await page.route("**/episodes/communication-0.mp3*", (route) =>
     route.abort(),
   );
-  for (const name of [/The figures are in/, /Do you need online/]) {
-    await page.locator('.roadmap button[aria-current="step"]').click();
-    if (name.source === "The figures are in") {
-      await expect(page.getByRole("status")).toContainText("Audio unavailable");
-      await expect(lines).toHaveCount(4);
-    }
-    await button("Start practice").click();
-    await page.getByRole("button", { name }).click();
-    await button("Back to my path").click();
-  }
-  await expect(page.getByText("1 of 3 milestones")).toBeVisible();
+  await resume(page, 2);
+  await expect(page.getByRole("status").filter({ hasText: "Audio unavailable" }).first()).toBeVisible();
+  await expect(lines).toHaveCount(4);
+  await button("Start practice").click();
+  await expect(page.locator('[data-activity="3"]')).toBeVisible();
+  await page.getByRole("button", { name: /The figures are in/ }).click();
+  await button("Back to my path").click();
+  await expectPath(page, 4);
+  await seedSteps(page, "communication", "en", 4, 6);
+  await resume(page, 6);
+  await page.getByRole("button", { name: /Do you need online/ }).click();
+  await button("Back to my path").click();
+  await expectPath(page, 7);
+  await expect(page.locator('[data-won="true"]')).toHaveCount(0);
+  // The separate roleplay test exercises the live practice at step 7.
+  await seedSteps(page, "communication", "en", 7, 8);
+  await expect(page.getByText("Milestones · 1 / 3")).toBeVisible();
+  await expect(page.locator('[data-won="true"]')).toHaveCount(1);
   await expect(page.getByText("Earned", { exact: true })).toBeVisible();
-  await expect(page.locator(".roadmap button:disabled")).toHaveCount(3);
   await shot("milestone");
   await page.setViewportSize({ width: 390, height: 844 });
   await shot("mobile-milestone");
-  await page.locator(".roadmap button").first().click();
+  await podcast.click();
+  await expect(lines).toHaveCount(4);
   await button("Start practice").click();
+  // Reviewing a completed podcast returns to the path without moving the cursor.
+  await expectPath(page, 8);
+  await page.locator('[data-step-id="3"]').click();
   await page.getByRole("button", { name: /The figures are in/ }).click();
   await button("Back to my path").click();
-  await expect(page.getByText("2 of 6 complete")).toBeVisible();
-  await expect(page.locator(".roadmap button").nth(2)).toHaveAttribute(
-    "aria-current",
-    "step",
-  );
+  await expectPath(page, 8);
+  await expect(page.locator('[data-won="true"]')).toHaveCount(1);
 });

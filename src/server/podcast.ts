@@ -1,14 +1,8 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import {
-  mkdir,
-  readFile,
-  rename,
-  stat,
-  unlink,
-  writeFile,
-} from "node:fs/promises";
-import { join } from "node:path";
+import { open, readFile, rename, unlink } from "node:fs/promises";
+import { basename, join } from "node:path";
+import type { DatabaseSync } from "node:sqlite";
 import type { Skill, SpokenLanguage } from "@/lib/profile";
 import { coreEpisode } from "@/lib/core-episodes";
 import { salesEpisode } from "@/lib/sales-episodes";
@@ -16,22 +10,18 @@ import { northEpisodes } from "@/lib/podcast-north";
 import { southEpisodes } from "@/lib/podcast-south";
 import { dataDirectory } from "./data-directory";
 import { assembleEpisode, validateTurn } from "./podcast-audio";
+import {
+  episodeId,
+  openCache,
+  savedEpisode,
+  saveEpisode,
+  withLineClaim,
+} from "./podcast-cache";
 import { configured, voicePodcastTurn, type PodcastTurn } from "./sarvam";
 
-// Each pair is ordered by role: Mira asks, Kabir answers. Keep the same
-// two personas for a language across every course and episode.
-const voices = {
-  en: ["sanchita_en_companion", "dev_en_conversational"],
-  hi: ["shreya_hi_conversational", "kabir_hi_conversational"],
-  hinglish: ["sanchita_enhi_companion", "shubh_enhi_companion"],
-  bn: ["roopa_bn_conversational", "arnab_bn_conversation"],
-  ta: ["nila_ta_customer", "ilango_ta_customer"],
-  te: ["sravani_te_companion", "charan_te_companion"],
-  mr: ["ishita_mr_conversational", "nilesh_mr_conversation"],
-  gu: ["pooja_gu_conversational", "bhavik_gu_conversation"],
-  kn: ["chaitra_kn_conversation", "chetan_kn_conversation"],
-  ml: ["anagha_ml_companion", "midhun_ml_companion"],
-} as const satisfies Record<SpokenLanguage, readonly [string, string]>;
+import { voices } from "./voices";
+export { voices };
+
 const translated = { ...northEpisodes, ...southEpisodes };
 
 export function dialogueFor(
@@ -68,74 +58,140 @@ function fileFor(turn: PodcastTurn) {
 }
 
 export async function isCached(turns: PodcastTurn[]) {
-  return (
-    await Promise.all(
-      turns.map(async (turn) => {
-        const entry = await stat(fileFor(turn)).catch(() => null);
-        return entry?.isFile() && entry.size > 44 && entry.size <= 1_510_000;
-      }),
-    )
-  ).every(Boolean);
+  const episode = savedEpisode(episodeId(turns));
+  if (episode && episode !== "unavailable") return true;
+  try {
+    const clips = await Promise.all(turns.map((t) => readTurn(fileFor(t))));
+    return clips.every(Boolean);
+  } catch {
+    return false;
+  }
 }
 
 export class PodcastLimit extends Error {}
-const inFlight = new Map<string, Promise<Buffer>>();
+const inFlight = new Map<string, Promise<ReturnType<typeof assembleEpisode>>>();
 const calls: number[] = [];
 
-// A successful turn survives a failure in the next one. Different programming
-// tracks can reuse the same spoken explanation without another provider call.
-async function getTurn(turn: PodcastTurn, path: string): Promise<Buffer> {
-  const cached = await readFile(path).catch(() => null);
-  if (cached) {
-    try {
-      validateTurn(cached);
-      return cached;
-    } catch {
-      /* Replace an incomplete or invalid cache entry. */
-    }
+async function readTurn(path: string) {
+  const bytes = await readFile(path).catch((e: NodeJS.ErrnoException) => {
+    if (e.code === "ENOENT") return null;
+    // A temporary storage error must never be treated as a paid cache miss.
+    throw e;
+  });
+  if (!bytes) return null;
+  try {
+    validateTurn(bytes);
+    return bytes;
+  } catch {
+    return null;
   }
-  if (!configured()) throw new Error("No speech provider.");
+}
+
+function reserveCall() {
   const now = Date.now();
   while (calls.length && calls[0] <= now - 60_000) calls.shift();
   if (calls.length >= 32) throw new PodcastLimit();
   calls.push(now);
-  const bytes = await voicePodcastTurn(turn);
-  validateTurn(bytes);
-  const temp = path + "." + randomUUID() + ".tmp";
-  try {
-    await mkdir(join(dataDirectory(), "podcasts"), {
-      recursive: true,
-      mode: 0o700,
-    });
-    await writeFile(temp, bytes, { mode: 0o600, flag: "wx" });
-    await rename(temp, path);
-  } catch {
-    // A read-only filesystem must not prevent playback of valid audio.
-    await unlink(temp).catch(() => {});
-  }
-  return bytes;
-}
-function sharedTurn(turn: PodcastTurn) {
-  const path = fileFor(turn);
-  const current = inFlight.get(path);
-  if (current) return current;
-  const pending = getTurn(turn, path).finally(() => {
-    inFlight.delete(path);
-  });
-  inFlight.set(path, pending);
-  return pending;
 }
 
-async function voicePair(turns: PodcastTurn[]) {
-  const pair = await Promise.allSettled(turns.map(sharedTurn));
+// Retain every successful line even if a later request fails. The paths match
+// older installations, so existing recordings never need a paid migration.
+async function getTurn(turn: PodcastTurn, db: DatabaseSync | null) {
+  const path = fileFor(turn);
+  const cached = await readTurn(path);
+  if (cached) return cached;
+  if (!db || !configured()) throw new Error("Podcast generation unavailable.");
+  return withLineClaim(db, basename(path), async () => {
+    const saved = await readTurn(path);
+    if (saved) return saved;
+    // Establish a writable destination before asking Sarvam for a paid line.
+    const temp = path + "." + randomUUID() + ".tmp";
+    const file = await open(temp, "wx", 0o600);
+    try {
+      let bytes: Buffer;
+      try {
+        reserveCall();
+        bytes = await voicePodcastTurn(turn);
+        validateTurn(bytes);
+        await file.writeFile(bytes);
+        await file.sync();
+      } finally {
+        await file.close();
+      }
+      await rename(temp, path);
+      return bytes;
+    } catch (error) {
+      await unlink(temp).catch(() => {});
+      throw error;
+    }
+  });
+}
+
+// Only server-authored practice questions belong in this shared cache.
+// Learner speech and replies derived from a transcript stay out of it.
+export async function fixedPromptAudio(turn: PodcastTurn, allowGeneration: boolean) {
+  const saved = await readTurn(fileFor(turn));
+  if (saved) return saved;
+  if (!allowGeneration || !configured()) throw new Error("No cached prompt.");
+  const db = openCache();
+  try {
+    return await getTurn(turn, db);
+  } finally {
+    db.close();
+  }
+}
+
+async function voicePair(turns: PodcastTurn[], db: DatabaseSync | null) {
+  const pair = await Promise.allSettled(turns.map((turn) => getTurn(turn, db)));
   return pair.map((result) => {
     if (result.status === "rejected") throw result.reason;
     return result.value;
   });
 }
+
+async function buildEpisode(
+  turns: PodcastTurn[],
+  id: string,
+  replayOnly: boolean,
+) {
+  let db: DatabaseSync | null = null;
+  try {
+    if (!replayOnly) db = openCache();
+  } catch {
+    // A read-only directory can still serve the original WAV clips.
+    console.warn("Podcast storage unavailable. New speech requests disabled.");
+  }
+  try {
+    // A failed first pair stops further spending.
+    const opening = await voicePair(turns.slice(0, 2), db);
+    const followUp = await voicePair(turns.slice(2), db);
+    const episode = assembleEpisode([...opening, ...followUp]);
+    if (db) {
+      try {
+        saveEpisode(db, id, episode);
+      } catch {
+        // All four WAV files are durable, so replay remains free.
+        console.warn(
+          "Could not save the mix. Keeping the original podcast clips.",
+        );
+      }
+    }
+    return episode;
+  } finally {
+    db?.close();
+  }
+}
+
 export async function renderPodcast(turns: PodcastTurn[]) {
-  // Keep the request burst small. A failed first pair stops further spending.
-  const opening = await voicePair(turns.slice(0, 2));
-  const followUp = await voicePair(turns.slice(2));
-  return assembleEpisode([...opening, ...followUp]);
+  const id = episodeId(turns);
+  const key = join(dataDirectory(), id);
+  const pending = inFlight.get(key);
+  if (pending) return pending;
+  const saved = savedEpisode(id);
+  if (saved && saved !== "unavailable") return saved;
+  const building = buildEpisode(turns, id, saved === "unavailable").finally(
+    () => inFlight.delete(key),
+  );
+  inFlight.set(key, building);
+  return building;
 }

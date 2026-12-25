@@ -1,22 +1,22 @@
 import type { ReactNode } from "react";
-import type { Skill, TrackLanguage } from "@/lib/profile";
+import type { Skill, SpokenLanguage, TrackLanguage } from "@/lib/profile";
+import { localNames, skillLabels } from "@/lib/skill-locales";
+import { lessonText } from "@/lib/lesson-locales";
+import { salesLesson } from "@/lib/sales";
 
 export const languageNames: Record<TrackLanguage, string> = {
   c: "C",
   cpp: "C++",
   java: "Java",
   python: "Python",
-  en: "English",
-  hinglish: "Hinglish",
-  bn: "Bengali",
-  ta: "Tamil",
-  te: "Telugu",
-  mr: "Marathi",
-  hi: "Hindi",
-  gu: "Gujarati",
-  kn: "Kannada",
-  ml: "Malayalam",
+  ...localNames.en,
 };
+
+export function localizedLanguageName(language: TrackLanguage, locale: SpokenLanguage) {
+  if (language === "c" || language === "cpp" || language === "java" || language === "python")
+    return languageNames[language];
+  return localNames[locale][language];
+}
 
 export const skills = [
   {
@@ -112,8 +112,27 @@ export const skills = [
     ],
   },
 ] as const;
-export function skillById(id: unknown) {
-  return skills.find((s) => s.id === id);
+
+export function skillCards(locale: SpokenLanguage) {
+  return skills.map(({ id, name, task }) => {
+    if (locale === "en") return { id, name, task };
+    const [title, description] = skillLabels[locale][id];
+    return { id, name: title, task: description };
+  });
+}
+
+export function skillById(id: unknown, locale: SpokenLanguage = "en") {
+  const skill = skills.find((s) => s.id === id);
+  if (!skill || locale === "en") return skill;
+  const [name, task, ...milestones] = skillLabels[locale][skill.id];
+  const lessons =
+    skill.id === "sales"
+      ? skill.lessons.map((_, i) => {
+          const { title, prompt } = salesLesson(locale, i);
+          return [title, prompt] as const;
+        })
+      : lessonText[locale][skill.id];
+  return { id: skill.id, name, task, milestones, lessons };
 }
 
 const ink = "#201e1b";

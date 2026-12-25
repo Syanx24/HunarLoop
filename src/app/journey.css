@@ -1061,3 +1061,62 @@ label:has(:checked) .picked {
     padding-inline: 11px;
   }
 }
+.display-language {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 40px;
+  padding: 5px 12px;
+  background: color-mix(in srgb, var(--ivory) 76%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 99px;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.6;
+  white-space: nowrap;
+  transition: transform .25s ease, background .25s ease;
+}
+.display-language select {
+  appearance: none;
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  font: 500 16px/1.6 var(--display);
+}
+.display-language:focus-within {
+  outline: 3px solid var(--pine);
+  outline-offset: 3px;
+}
+@media (hover: hover) {
+  .display-language:hover {
+    transform: translateY(-2px);
+    background: var(--ivory);
+  }
+}
+.site-bar > .display-language {
+  margin-inline-start: auto;
+}
+html:not([lang="en"]) :is(h1, h2, h3, .pill, .button, .nav-link, label, strong) {
+  letter-spacing: normal;
+  line-height: 1.42;
+}
+html:not([lang="en"]) :is(p, h1, h2, h3, button, label, strong) {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 580px) {
+  .display-language {
+    padding: 4px 9px;
+    font-size: 13px;
+    gap: 4px;
+  }
+  .display-language > svg:last-of-type { display: none; }
+  .site-bar:has(> .display-language) { flex-wrap: wrap; padding-block: 10px; }
+  .site-bar:has(> .display-language) .nav-link { font-size: 13px; }
+  .site-bar:has(> .display-language) .logo { font-size: 21px; }
+}

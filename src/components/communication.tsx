@@ -5,6 +5,8 @@ import { ResultCompanion } from "./companion";
 
 import { skillById } from "./skills";
 import { Button } from "./ui/button";
+import { useLocale } from "./locale";
+import { exerciseCopy } from "@/lib/exercise-i18n";
 
 const situations = [
   {
@@ -131,6 +133,7 @@ const situations = [
 type CommunicationProps = {
   lesson: number;
   onPass?: () => void;
+  onMistake?: () => void;
   onComplete: () => void;
 };
 
@@ -138,17 +141,21 @@ export function Communication(props: CommunicationProps) {
   return <MessageChallenge key={props.lesson} {...props} />;
 }
 
-function MessageChallenge({ lesson, onComplete, onPass }: CommunicationProps) {
+function MessageChallenge({ lesson, onComplete, onPass, onMistake }: CommunicationProps) {
+  const { locale, t } = useLocale();
   const [choice, setChoice] = useState<number | null>(null);
   const scenario = situations[lesson];
   if (!scenario) return null;
-  const [title, prompt] = skillById("communication")!.lessons[lesson];
+  const course = skillById("communication", locale)!;
+  const [title, prompt] = course.lessons[lesson];
+  const local = exerciseCopy(locale);
+  const copy = local?.communication[lesson];
   const correct = choice === scenario.answer;
   return (
     <main className="lesson-main">
-      <LessonIntro skill="communication" title={title} prompt={prompt} />
+      <LessonIntro skill="communication" topic={course.name} title={title} prompt={prompt} />
       <div className="scene">
-        <section className="message-scene">
+        <section className="message-scene" lang="en">
           <h2>
             <MessageCircle size={23} aria-hidden />
             {scenario.sender}
@@ -159,18 +166,20 @@ function MessageChallenge({ lesson, onComplete, onPass }: CommunicationProps) {
           )}
           {correct && <p>{scenario.result}</p>}
         </section>
-        <section className="station" aria-label="Response">
-          <p className="ticket">{scenario.context}</p>
+        <section className="station" aria-label={t("Response")}>
+          <p className="ticket">{copy?.[0] ?? scenario.context}</p>
           {choice === null ? (
             <div className="samples">
-              <h2>{scenario.question}</h2>
+              <h2>{local?.ui.respond ?? scenario.question}</h2>
               {scenario.choices.map(([option], i) => (
                 <button
+                  lang="en"
                   className="example"
                   key={option}
                   onClick={() => {
                     setChoice(i);
                     if (i === scenario.answer) onPass?.();
+                    else onMistake?.();
                   }}
                 >
                   {option}
@@ -183,18 +192,18 @@ function MessageChallenge({ lesson, onComplete, onPass }: CommunicationProps) {
               <div role="status">
                 <h2>
                   <ResultCompanion passed={correct} />
-                  {correct ? "Clear communication" : "One thing to fix"}
+                  {correct ? t("Clear communication") : t("One thing to fix")}
                 </h2>
-                <p>{scenario.choices[choice][1]}</p>
+                <p>{copy?.[choice + 1] ?? scenario.choices[choice][1]}</p>
               </div>
               {correct ? (
                 <Button variant="filled" onClick={onComplete}>
-                  Back to my path <ArrowRight size={17} />
+                  {t("Back to my path")} <ArrowRight size={17} />
                 </Button>
               ) : (
                 <Button variant="filled" onClick={() => setChoice(null)}>
                   <RotateCcw size={17} />
-                  Try again
+                  {t("Try again")}
                 </Button>
               )}
             </div>

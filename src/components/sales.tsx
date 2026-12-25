@@ -10,6 +10,7 @@ type SalesProps = {
   language: string;
   lesson: number;
   onPass?: () => void;
+  onMistake?: () => void;
   onComplete: () => void;
 };
 
@@ -21,6 +22,7 @@ function SalesConversation({
   language,
   lesson,
   onPass,
+  onMistake,
   onComplete,
 }: SalesProps) {
   const copy = salesLesson(language, lesson);
@@ -43,6 +45,7 @@ function SalesConversation({
     }
     setSent(true);
     if (selected === copy.answer) onPass?.();
+    else onMistake?.();
   }
 
   return (
