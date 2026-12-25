@@ -1,0 +1,39 @@
+import type { Profile, Skill } from "@/lib/profile";
+
+type Action =
+  | (Omit<Profile, "completed"> & { action: "signup"; password: string })
+  | {
+      action: "complete";
+      skill: Skill;
+      language: Profile["language"];
+      lesson: number;
+    }
+  | { action: "login"; email: string; password: string }
+  | { action: "logout" }
+  | {
+      action: "update";
+      skill: Skill;
+      language?: Profile["language"];
+      minutes?: Profile["minutes"];
+    };
+
+export async function account(
+  action?: Action,
+  signal?: AbortSignal,
+): Promise<Profile | null> {
+  const res = await fetch("/api/account", {
+    method: action ? "POST" : "GET",
+    cache: "no-store",
+    signal: signal
+      ? AbortSignal.any([signal, AbortSignal.timeout(15000)])
+      : AbortSignal.timeout(15000),
+    headers: action ? { "Content-Type": "application/json" } : {},
+    body: action ? JSON.stringify(action) : undefined,
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !data || !("profile" in data))
+    throw new Error(
+      data?.error || "We couldn’t reach your account. Please try again.",
+    );
+  return data.profile;
+}

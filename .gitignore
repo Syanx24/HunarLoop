@@ -10,6 +10,8 @@ playwright-report/
 .vercel/
 *.pem
 *.key
+*.sqlite
+*.sqlite-*
 *.log
 *.tsbuildinfo
 next-env.d.ts
