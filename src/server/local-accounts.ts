@@ -2,7 +2,7 @@ import "server-only";
 
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { homedir } from "node:os";
+import { dataDirectory } from "./data-directory";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
@@ -79,12 +79,7 @@ export class AccountError extends Error {
 }
 
 function openAccounts() {
-  const directory =
-    process.env.HUNARLOOP_DATA_DIR ||
-    join(
-      process.env.LOCALAPPDATA || join(homedir(), ".local", "share"),
-      "HunarLoop",
-    );
+  const directory = dataDirectory();
   mkdirSync(directory, { recursive: true, mode: 0o700 });
   const db = new DatabaseSync(join(directory, "accounts.sqlite"), {
     timeout: 1500,

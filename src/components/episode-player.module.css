@@ -344,3 +344,95 @@
     padding-inline: 15px;
   }
 }
+
+.topline {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.languages {
+  display: inline-flex;
+  align-items: center;
+  position: relative;
+  border-radius: 24px;
+  background: #ffffeaab;
+  font-size: 14px;
+  font-weight: 590;
+  transition: background 0.2s;
+}
+.languages:hover,
+.languages:focus-within {
+  background: var(--ivory);
+}
+.languages svg {
+  position: absolute;
+  pointer-events: none;
+  left: 12px;
+}
+.languages svg:last-child {
+  left: auto;
+  right: 10px;
+}
+.languages select {
+  appearance: none;
+  color: var(--ink);
+  font: inherit;
+  padding: 8px 30px 8px 34px;
+  border-radius: inherit;
+}
+.mode {
+  color: #c7f6ea;
+  font-size: 13px;
+  text-align: center;
+  font-weight: 500;
+  margin-top: 3px;
+}
+.scrub input:disabled {
+  cursor: default;
+  opacity: 0.68;
+}
+.actions .listen:disabled {
+  opacity: 0.85;
+}
+.link {
+  display: block;
+  width: fit-content;
+  margin: 12px auto 0;
+  color: var(--ivory);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 14px;
+  font-weight: 560;
+  padding: 6px 10px;
+}
+.reading li button:disabled {
+  opacity: 1;
+}
+.reading li button span[lang] {
+  overflow-wrap: anywhere;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .spin {
+    animation: spin 1s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      rotate: 360deg;
+    }
+  }
+}
+@media (max-width: 420px) {
+  .languages,
+  .label {
+    font-size: 13px;
+  }
+  .label {
+    padding-inline: 11px;
+    gap: 5px;
+  }
+  .cover {
+    padding-inline: 17px;
+  }
+}

@@ -1,0 +1,246 @@
+import { mkdtempSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { NextRequest } from "next/server";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { GET, POST } from "@/app/api/account/podcast/route";
+import { currentProfile } from "@/server/local-accounts";
+import type { Profile } from "@/lib/profile";
+
+vi.mock("server-only", () => ({}));
+vi.mock("@/server/local-accounts", () => ({ currentProfile: vi.fn() }));
+
+const host = "127.0.0.1:3137";
+const origin = "http://" + host;
+const url = origin + "/api/account/podcast";
+const headers = { host, origin, cookie: "hunarloop_session=test-session" };
+const dsa = { skill: "dsa", language: "cpp", lesson: 0, spoken: "bn" } as const;
+const learner: Profile = {
+  name: "Ria",
+  email: "ria@example.test",
+  goal: "job",
+  role: "student",
+  skill: dsa.skill,
+  language: dsa.language,
+  completed: 0,
+  readyForPractice: false,
+};
+const send = vi.fn<typeof fetch>();
+let directory: string;
+
+function metadata(input: Record<string, string | number> = dsa) {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(input))
+    query.set(key, String(value));
+  return GET(new NextRequest(url + "?" + query, { headers }));
+}
+
+function render(input: object = dsa, extra: Record<string, string> = {}) {
+  const body = JSON.stringify(input);
+  return POST(
+    new NextRequest(url, {
+      method: "POST",
+      headers: {
+        ...headers,
+        "content-type": "application/json",
+        "content-length": String(Buffer.byteLength(body)),
+        ...extra,
+      },
+      body,
+    }),
+  );
+}
+
+function tone() {
+  const clip = Buffer.alloc(44 + 12_000);
+  clip.write("RIFF");
+  clip.writeUInt32LE(clip.length - 8, 4);
+  clip.write("WAVEfmt ", 8);
+  clip.writeUInt32LE(16, 16);
+  clip.writeUInt16LE(1, 20);
+  clip.writeUInt16LE(1, 22);
+  clip.writeUInt32LE(24_000, 24);
+  clip.writeUInt32LE(48_000, 28);
+  clip.writeUInt16LE(2, 32);
+  clip.writeUInt16LE(16, 34);
+  clip.write("data", 36);
+  clip.writeUInt32LE(clip.length - 44, 40);
+  for (let i = 0; i < 6000; i++) {
+    clip.writeInt16LE(Math.round(4000 * Math.sin(i / 8)), 44 + i * 2);
+  }
+  return clip.toString("base64");
+}
+
+beforeEach(() => {
+  directory = mkdtempSync(join(tmpdir(), "hunarloop-podcast-"));
+  vi.stubEnv("HUNARLOOP_DATA_DIR", directory);
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  vi.stubGlobal("fetch", send);
+  vi.mocked(currentProfile).mockReturnValue(learner);
+  const wav = tone();
+  send.mockImplementation(async () => Response.json({ audios: [wav] }));
+});
+
+afterEach(() => {
+  send.mockReset();
+  vi.mocked(currentProfile).mockReset();
+  vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
+  rmSync(directory, { recursive: true, force: true });
+});
+
+function expectVoices(lines: string[], language: string, voices: string[]) {
+  expect(send).toHaveBeenCalledTimes(4);
+  const bodies = send.mock.calls.map(([endpoint, init]) => {
+    expect(endpoint).toBe("https://api.sarvam.ai/text-to-speech");
+    expect(init?.method).toBe("POST");
+    expect(new Headers(init?.headers).get("api-subscription-key")).toBe(
+      "mock-only",
+    );
+    return JSON.parse(String(init?.body));
+  });
+  for (const [index, text] of lines.entries()) {
+    expect(bodies).toContainEqual(
+      expect.objectContaining({
+        model: "bulbul:v4-flash",
+        output_audio_codec: "wav",
+        speech_sample_rate: 24_000,
+        language_code: language,
+        speaker: voices[index % 2],
+        text,
+      }),
+    );
+  }
+}
+
+it("reads Bengali DSA for free and shares a single render across concurrent and repeat plays", async () => {
+  const preview = await metadata();
+  expect(preview.status).toBe(200);
+  expect(currentProfile).toHaveBeenCalledWith("test-session");
+  const info = await preview.json();
+  expect(info).toMatchObject({ available: true, cached: false });
+  expect(info.lines).toHaveLength(4);
+  expect(info.lines.join(" ")).toMatch(/[\u0980-\u09ff]/);
+  expect(send).not.toHaveBeenCalled();
+
+  const [first, second] = await Promise.all([render(), render()]);
+  vi.stubEnv("SARVAM_API_KEY", "");
+  const cached = await metadata();
+  expect(await cached.json()).toMatchObject({
+    available: true,
+    cached: true,
+    lines: info.lines,
+  });
+  const replay = await render();
+  const copies = [];
+  for (const result of [first, second, replay]) {
+    expect(result.status).toBe(200);
+    expect(result.headers.get("content-type")).toMatch(/^audio\/wav/);
+    const bytes = Buffer.from(await result.arrayBuffer());
+    expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
+    expect(bytes.readUInt32LE(40)).toBe(bytes.length - 44);
+    const duration = Number(result.headers.get("x-podcast-duration"));
+    const cues = JSON.parse(result.headers.get("x-podcast-cues") ?? "null");
+    expect(duration).toBeCloseTo((bytes.length - 44) / 48_000, 3);
+    expect(cues).toHaveLength(4);
+    expect(cues[0]).toBe(0);
+    for (let i = 1; i < 4; i++) {
+      expect(cues[i]).toBeGreaterThan(cues[i - 1]);
+      expect(cues[i]).toBeLessThan(duration);
+    }
+    copies.push(bytes);
+  }
+  expect(copies[0].equals(copies[1])).toBe(true);
+  expect(copies[0].equals(copies[2])).toBe(true);
+  expectVoices(info.lines, "bn-IN", [
+    "roopa_bn_conversational",
+    "arnab_bn_conversation",
+  ]);
+});
+
+it("uses code-mixed Hinglish voices and the lesson's bilingual script", async () => {
+  const sales = { skill: "sales", language: "hinglish" } as const;
+  vi.mocked(currentProfile).mockReturnValue({ ...learner, ...sales });
+  const input = { ...sales, lesson: 0, spoken: "hinglish" };
+  const { lines } = await (await metadata(input)).json();
+  expect(lines).toHaveLength(4);
+  expect(lines.join(" ")).toMatch(/[\u0900-\u097f]/);
+  expect(lines.join(" ")).toMatch(/[a-z]/i);
+  expect((await render(input)).status).toBe(200);
+  expectVoices(lines, "hi-IN", [
+    "sanchita_enhi_companion",
+    "shubh_enhi_companion",
+  ]);
+});
+
+it("blocks unauthenticated, cross-origin, stale, locked and arbitrary speech requests before synthesis", async () => {
+  vi.mocked(currentProfile).mockReturnValue(null);
+  expect((await metadata()).status).toBe(401);
+  expect((await render()).status).toBe(401);
+  vi.mocked(currentProfile).mockReturnValue(learner);
+  expect((await render(dsa, { origin: "https://example.test" })).status).toBe(
+    403,
+  );
+  for (const patch of [
+    { language: "java" },
+    { skill: "aiml", language: "python" },
+    { lesson: 1 },
+  ]) {
+    expect((await render({ ...dsa, ...patch })).status).toBe(409);
+  }
+  for (const patch of [
+    { text: "Speak arbitrary text" },
+    { speaker: "custom" },
+    { lesson: -1 },
+    { spoken: "cpp" },
+  ]) {
+    expect((await render({ ...dsa, ...patch })).status).toBe(400);
+  }
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("keeps an uncached transcript readable without a key", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "");
+  const input = { ...dsa, spoken: "en" };
+  const info = await (await metadata(input)).json();
+  expect(info).toMatchObject({ available: false, cached: false });
+  expect(info.lines).toHaveLength(4);
+  expect((await render(input)).status).toBe(503);
+  expect(await (await metadata(input)).json()).toEqual(info);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("sanitizes provider failures and never marks the failed render as cached", async () => {
+  send.mockImplementation(async () =>
+    Response.json({ error: "sensitive-provider-detail" }, { status: 401 }),
+  );
+  const input = { ...dsa, spoken: "hi" };
+  const result = await render(input);
+  await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(2));
+  expect(result.status).toBe(503);
+  expect(await result.text()).not.toMatch(
+    /sensitive-provider-detail|mock-only/,
+  );
+  expect(await (await metadata(input)).json()).toMatchObject({ cached: false });
+});
+
+it("reuses good lines when a late turn is invalid and only retries that turn", async () => {
+  const input = { ...dsa, spoken: "ta" };
+  const { lines } = await (await metadata(input)).json();
+  const wav = tone();
+  let fail = true;
+  send.mockImplementation(async (_url, init) => {
+    const text = JSON.parse(String(init?.body)).text;
+    const clip =
+      fail && text === lines[3] ? Buffer.alloc(256).toString("base64") : wav;
+    return Response.json({ audios: [clip] });
+  });
+  expect((await render(input)).status).toBe(503);
+  expect(send).toHaveBeenCalledTimes(4);
+  expect(await (await metadata(input)).json()).toMatchObject({ cached: false });
+  fail = false;
+  expect((await render(input)).status).toBe(200);
+  expect(send).toHaveBeenCalledTimes(5);
+  expect(JSON.parse(String(send.mock.calls[4][1]?.body)).text).toBe(lines[3]);
+  expect(await (await metadata(input)).json()).toMatchObject({ cached: true });
+});

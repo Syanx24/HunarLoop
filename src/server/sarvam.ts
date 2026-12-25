@@ -285,3 +285,27 @@ export async function synthesize(
   }
   return audio;
 }
+
+export type PodcastTurn = {
+  model: "bulbul:v4-flash";
+  text: string;
+  speaker: string;
+  language_code: string;
+  pace: number;
+  temperature: number;
+  output_audio_codec: "wav";
+  speech_sample_rate: 24000;
+};
+
+export async function voicePodcastTurn(turn: PodcastTurn): Promise<Buffer> {
+  if (!turn.text.trim() || turn.text.length > 500)
+    throw new Error("Invalid podcast turn.");
+  const { audios } = await request(
+    "/text-to-speech",
+    turn,
+    z.object({
+      audios: z.array(z.string().min(60).max(2_100_000).base64()).length(1),
+    }),
+  );
+  return Buffer.from(audios[0], "base64");
+}

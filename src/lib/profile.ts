@@ -5,6 +5,9 @@ const tracks = {
   sales: ["en", "hinglish", "bn", "ta", "te", "mr", "hi", "gu", "kn", "ml"],
 } as const;
 
+export const spokenLanguages = tracks.sales;
+export type SpokenLanguage = (typeof spokenLanguages)[number];
+
 export type Skill = keyof typeof tracks;
 export const lessonCount = 6;
 

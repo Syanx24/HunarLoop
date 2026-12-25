@@ -9,7 +9,7 @@ HunarLoop offers four learning paths. Each has six lessons and three milestones.
 | Communication skills | English | Give a clear update, clarify a request, handle a customer callback, give feedback, push back respectfully, hand over a task |
 | Sales | English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada, Malayalam | Discover needs, handle a price objection, close a sale, follow up, recommend upgrades, retain a customer |
 
-The podcast player includes speed controls, speaker navigation and a synchronized transcript. All 78 short episodes are local MP3 assets in `public/episodes`. The technical paths share English narration across programming languages. Sales includes six episodes in each of ten languages. The English tracks use Windows speech synthesis with Heera and Ravi. Regional tracks use eSpeak NG with alternating synthetic voices, including Hindi for Hinglish. Narration works without a Sarvam key.
+Each lesson has a four-turn conversation between Mira and Kabir. Use **Podcast language** to listen or read in English, Hinglish, Hindi, Bengali, Tamil, Telugu, Marathi, Gujarati, Kannada or Malayalam. Each of the 24 lessons has ten scripts. The selection is remembered for that path in the current browser tab and leaves the programming or practice language unchanged. Sales starts with the selected practice language. The other paths start in English.
 
 Coding tasks use interactive code examples and calculated previews. They do not execute user code. Sales tasks use localized conversations with authored replies and coaching. Live voice is available in the callback exercise with a configured Sarvam key. The standalone callback demo supports both English and Hinglish.
 
@@ -30,12 +30,19 @@ Use a test email and a unique password. This local version does not send verific
 
 The server stores local profiles, salted scrypt password hashes and session token digests in SQLite. On Windows the default file is `%LOCALAPPDATA%\HunarLoop\accounts.sqlite`. On other systems it defaults to `~/.local/share/HunarLoop/accounts.sqlite`. Set `HUNARLOOP_DATA_DIR` to use a different private folder outside the repository. Sessions use an HTTP-only cookie and expire after seven days. Logging out revokes the current session.
 
-### Enable live practice
+### Enable Bulbul podcasts and live practice
 
 1. If `.env.local` does not exist, copy `.env.example` to `.env.local` in the root.
 2. Set `SARVAM_API_KEY` in that local file. Keep this value private. Do not prefix it with `NEXT_PUBLIC_`.
-3. Restart the local server and reload the page. A configured key enables live controls. The first real request verifies access and consumes provider credits.
-4. Tap the speaker to hear the question, record up to 20 seconds or type instead. Check and edit the transcript before sending. Try changing your promise and compare the callback.
+3. Restart the local server and reload the page. A configured key enables Bulbul narration and the live callback controls. Provider requests consume credits.
+4. For a podcast, open any unlocked lesson, select a spoken language and press Play. Selecting a transcript line starts from that speaker.
+5. For the live callback, tap the speaker to hear the question, record up to 20 seconds or type instead. Check and edit the transcript before sending. Try changing your promise and compare the callback.
+
+### Podcast playback and caching
+
+Opening the player and changing languages only load the transcript and availability. The first play requests up to four short WAV clips using two [Bulbul v4 Flash voices](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices). The server sends only authored dialogue and voice settings to Sarvam. It balances the clips, varies pauses and calculates transcript timings from the joined audio. Replays and concurrent requests reuse successful lines. The local server allows 32 uncached podcast lines per minute.
+
+The cache lives in the podcasts subfolder of the local account data directory, outside the repository. It holds lesson speech shared across local accounts. Editing a line or its voice settings changes its cache key. If a voice request fails or there is no API key, the player uses the matching offline recording when available. The 78 bundled MP3s cover English for every path and all ten Sales languages. Those recordings use Windows speech synthesis for English and eSpeak NG for regional voices. Other language combinations still have readable transcripts and an option to switch to English.
 
 ### Where AI is used
 
@@ -44,7 +51,7 @@ The server stores local profiles, salted scrypt password hashes and session toke
 | Saaras v4 | Transcribes the short PCM recording in the selected language mode. |
 | Sarvam 105B Conversations | Interprets the learner’s commitment and proposes a short, contextual customer question. |
 | Sarvam Prism | Independently checks whether the learner guarantees a refund, correctly distinguishes an update or leaves the timing unclear. |
-| Bulbul v4 Flash | Speaks the opening question and callback. Text stays available if playback fails. |
+| Bulbul v4 Flash | Voices both podcast hosts, the opening question and the customer callback. Text stays available if playback fails. |
 
 The server checks agreement and evidence before giving a definite result. Unclear answers receive a clarification prompt. The clock and ticket are simulated. No actual SMS or financial action takes place.
 
