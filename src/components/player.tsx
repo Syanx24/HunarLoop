@@ -1,0 +1,98 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { LoaderCircle, Pause, Volume2 } from "lucide-react";
+import { api } from "@/lib/client";
+import type { Language } from "@/lib/scenario";
+import { Button } from "./ui/button";
+
+export function Player({
+  id,
+  language,
+  automatic,
+}: {
+  id: string;
+  language: Language;
+  automatic: boolean;
+}) {
+  const [state, setState] = useState<"idle" | "loading" | "playing" | "error">(
+    "idle",
+  );
+  const ref = useRef<HTMLAudioElement | null>(null);
+  const request = useRef<AbortController | null>(null);
+
+  const play = useCallback(async () => {
+    if (request.current) return;
+    const ctl = new AbortController();
+    request.current = ctl;
+    try {
+      setState("loading");
+      if (!ref.current) {
+        const response = await api(
+          { kind: "speech", language, speechId: id },
+          ctl.signal,
+        );
+        const audio = await response.blob();
+        if (ctl.signal.aborted) return;
+        const element = new Audio(URL.createObjectURL(audio));
+        element.onended = () => setState("idle");
+        element.onerror = () => setState("error");
+        ref.current = element;
+      }
+      await ref.current.play();
+      if (!ctl.signal.aborted) setState("playing");
+    } catch (err) {
+      if (!ctl.signal.aborted)
+        setState(
+          err instanceof DOMException && err.name === "NotAllowedError"
+            ? "idle"
+            : "error",
+        );
+    } finally {
+      if (request.current === ctl) request.current = null;
+    }
+  }, [id, language]);
+
+  useEffect(() => {
+    const timer = automatic ? window.setTimeout(play, 200) : undefined;
+    return () => {
+      clearTimeout(timer);
+      request.current?.abort();
+      request.current = null;
+      const el = ref.current;
+      if (el) {
+        el.onended = el.onerror = null;
+        el.pause();
+        URL.revokeObjectURL(el.src);
+        ref.current = null;
+      }
+    };
+  }, [automatic, play]);
+  const loading = state === "loading";
+  const playing = state === "playing";
+  return (
+    <div className="play">
+      <Button
+        variant="icon"
+        disabled={loading}
+        aria-label={playing ? "Pause customer audio" : "Play customer audio"}
+        onClick={() => {
+          if (!playing) void play();
+          else {
+            ref.current?.pause();
+            setState("idle");
+          }
+        }}
+      >
+        {loading ? (
+          <LoaderCircle className="animate-spin" />
+        ) : playing ? (
+          <Pause />
+        ) : (
+          <Volume2 />
+        )}
+      </Button>
+      {state === "error" && <small role="status">Audio unavailable</small>}
+    </div>
+  );
+}

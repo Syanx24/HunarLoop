@@ -1,0 +1,173 @@
+import { test, expect, type Page } from "@playwright/test";
+
+// The E2E server intentionally has no API key. All live scenarios below intercept
+// the local endpoint, so normal test runs never use Sarvam credits.
+async function loadExample(page: Page) {
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Enable live voice" }),
+  ).toBeVisible();
+  await expect(page.getByRole("img")).toHaveJSProperty("complete", true, {
+    timeout: 20000,
+  });
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+}
+
+test("a sample callback changes with the promise and can be reset", async ({
+  page,
+}) => {
+  await loadExample(page);
+  await page.getByRole("button", { name: /your money back/ }).click();
+  await expect(page.getByText("6:01 PM", { exact: true })).toBeVisible();
+  await expect(page.getByText("An unconfirmed promise")).toBeVisible();
+  await page.getByRole("button", { name: "Try again" }).click();
+  await page.getByRole("button", { name: /bank hasn’t confirmed/ }).click();
+  await expect(page.getByText("Clear expectations")).toBeVisible();
+  await page.getByLabel("Practice language").selectOption("hinglish");
+  await expect(page.getByText("5:40 PM")).toBeVisible();
+  await page.getByRole("button", { name: /पैसे आ जाएँगे/ }).click();
+  await expect(page.getByText(/फिर SMS/)).toBeVisible();
+  await page.getByRole("button", { name: "How it works" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toBeHidden();
+});
+
+for (const width of [360, 768, 1024, 1366]) {
+  test("layout at " + width, async ({ page }, info) => {
+    await page.setViewportSize({ width, height: width === 360 ? 800 : 890 });
+    await loadExample(page);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth),
+    ).toBeLessThanOrEqual(width);
+    expect(
+      await page
+        .getByRole("img")
+        .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+    ).toBeGreaterThan(0);
+    await page.screenshot({
+      path: info.outputPath("sample.png"),
+      fullPage: true,
+    });
+    await page.getByRole("button", { name: "Enable live voice" }).click();
+    await page
+      .getByRole("button", { name: "Check connection settings" })
+      .click();
+    await expect(
+      page.getByRole("dialog").getByText(/No key detected/),
+    ).toBeVisible();
+  });
+}
+
+test("microphone denial allows a typed answer and playback failure keeps the text", async ({
+  page,
+}, info) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: () =>
+        Promise.reject(new DOMException("denied", "NotAllowedError")),
+    });
+  });
+  await page.route("**/api/practice", (route) => {
+    if (route.request().method() === "GET")
+      return route.fulfill({ json: { live: true } });
+    const action = route.request().postDataJSON();
+    if (action.kind === "speech")
+      return route.fulfill({ status: 503, json: { error: "Offline" } });
+    return route.fulfill({
+      json: {
+        speechId: "sample",
+        verdict: "unclear",
+        reply: "What do I do next?",
+        feedback: "Name the SMS.",
+      },
+    });
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("button", { name: "Start recording" }),
+  ).toBeVisible();
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  await page.screenshot({ path: info.outputPath("voice.png"), fullPage: true });
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(
+    page.getByRole("region", { name: "Response" }).getByRole("alert"),
+  ).toContainText("denied");
+  await page.getByRole("button", { name: "Type instead" }).click();
+  await page.getByRole("textbox").fill("I'll check on that.");
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Audio unavailable")).toBeVisible();
+  await expect(page.getByText(/What do I do next/)).toBeVisible();
+});
+
+test("a synthetic recording can be reviewed, edited and sent", async ({
+  page,
+}) => {
+  // A local tone exercises browser encoding without touching a real microphone.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
+      value: async () => {
+        const ctx = new AudioContext();
+        const target = ctx.createMediaStreamDestination();
+        const oscillator = ctx.createOscillator();
+        oscillator.connect(target);
+        oscillator.start();
+        return target.stream;
+      },
+    });
+  });
+  let sentText = "";
+  let wav = false;
+  await page.route("**/api/practice", (route) => {
+    const req = route.request();
+    if (req.method() === "GET") return route.fulfill({ json: { live: true } });
+    if (req.headers()["content-type"].startsWith("multipart/")) {
+      const body = req.postDataBuffer();
+      wav = !!body?.includes("RIFF") && body.includes("WAVEfmt ");
+      return route.fulfill({ json: { text: "I'll give you an update" } });
+    }
+    const payload = req.postDataJSON();
+    sentText = payload.text;
+    return route.fulfill({
+      json: {
+        verdict: "accurate",
+        reply: "Can I use R42?",
+        feedback: "Good correction.",
+      },
+    });
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Start recording" }).click();
+  await expect(page.getByText("0:01 / 0:20")).toBeVisible();
+  await page.getByRole("button", { name: "Stop recording" }).click();
+  const transcript = page.getByRole("textbox", {
+    name: "Check your transcript",
+  });
+  await expect(transcript).toHaveValue("I'll give you an update");
+  expect(wav).toBe(true);
+  expect(sentText).toBe("");
+  const corrected =
+    "I'll give you an SMS update by six. I can't guarantee the refund time.";
+  await transcript.fill(corrected);
+  await page.getByRole("button", { name: "Send reply" }).click();
+  await expect(page.getByText("Good correction.")).toBeVisible();
+  expect(sentText).toBe(corrected);
+});
+
+test("server disables paid operations without configuration", async ({
+  request,
+  baseURL,
+}) => {
+  const r = await request.post("/api/practice", {
+    headers: { Origin: baseURL! },
+    data: { kind: "answer", language: "en", text: "Hello" },
+  });
+  expect(r.status()).toBe(503);
+  expect(
+    (
+      await request.post("/api/practice", {
+        headers: { Origin: "https://example.com" },
+      })
+    ).status(),
+  ).toBe(403);
+});
