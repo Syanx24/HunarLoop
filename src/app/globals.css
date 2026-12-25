@@ -1,31 +1,36 @@
 @import "tailwindcss";
 @source not "../../work";
 :root {
-  --sand: #e8dcc7;
-  --oat: #d4b895;
-  --sage: #8b9d83;
-  --moss: #606c38;
-  --rust: #c66b3d;
-  --ink: #233a2b;
-  --pine: #254735;
-  --muted: #525d47;
-  --clay: #b08b6e;
-  --ivory: color-mix(in srgb, var(--sand) 50%, #fffbe2);
-  --paper: color-mix(in srgb, var(--sand) 72%, #fffbe2);
-  --tint: color-mix(in srgb, var(--sage) 18%, var(--paper));
-  --line: color-mix(in srgb, var(--ink) 17%, transparent);
-  --accent: #9b4223;
-  --display: "Fraunces Variable", Georgia, serif;
+  --coral: #f46b83;
+  --pink: #fde5f9;
+  --gold: #ffb638;
+  --teal: #388477;
+  --lavender: #aeaafa;
+  --mint: #9ce0cf;
+  --oat: #ffdc96;
+  --sage: #52968b;
+  --rust: #d83858;
+  --ink: #211d19;
+  --pine: #1d675e;
+  --muted: #5c554f;
+  --ivory: #ffffea;
+  --paper: #faf8e5;
+  --tint: #e1f2dd;
+  --line: #211d1929;
+  --accent: #ae2545;
+  --display:
+    "Outfit Variable", "Noto Sans Devanagari Variable",
+    "Noto Sans Tamil Variable", "Noto Sans Telugu Variable",
+    "Noto Sans Bengali Variable", "Noto Sans Gujarati Variable",
+    "Noto Sans Kannada Variable", "Noto Sans Malayalam Variable", "Nirmala UI",
+    sans-serif;
 }
 body {
   margin: 0;
   min-height: 100dvh;
-  background: var(--sand);
+  background: var(--pink);
   color: var(--ink);
-  font:
-    500 15px/1.55 "Epilogue Variable",
-    "Nirmala UI",
-    sans-serif;
+  font: 450 16px/1.5 var(--display);
   -webkit-font-smoothing: antialiased;
 }
 body:after {
@@ -33,7 +38,7 @@ body:after {
   position: fixed;
   inset: 0;
   pointer-events: none;
-  opacity: 0.029;
+  opacity: 0.014;
   z-index: 10;
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='185' height='185'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.83' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23g)' opacity='.9' d='M0 0h185v185H0z'/%3E%3C/svg%3E");
 }
@@ -82,21 +87,18 @@ svg {
 }
 .button.filled {
   padding: 14px 23px;
-  background: var(--pine);
+  background: var(--ink);
   color: var(--ivory);
   min-height: 48px;
+  font-size: 16px;
+  font-weight: 560;
 }
 .button.filled:hover {
-  background: var(--ink);
+  background: var(--pine);
 }
-header {
-  border-bottom: 1px solid var(--line);
-}
-.topbar,
 .logo,
 .tools,
 .language,
-.eyebrow,
 .time,
 .speaker,
 .speaker > span,
@@ -112,23 +114,8 @@ header {
   display: flex;
   align-items: center;
 }
-.topbar {
-  justify-content: space-between;
-  gap: 14px;
-  padding: 0 5%;
-  height: 80px;
-  max-width: 1560px;
-  margin: auto;
-}
 .logo {
-  font-weight: 800;
-  font-size: 25px;
-  letter-spacing: -1.25px;
   line-height: 1;
-  gap: 9px;
-}
-.logo span {
-  transform: translateY(2px);
 }
 .tools {
   gap: 26px;
@@ -137,7 +124,7 @@ header {
   position: relative;
   gap: 10px;
   border-radius: 24px;
-  border: 1px solid color-mix(in srgb, var(--ink) 27%, transparent);
+  background: var(--ivory);
 }
 .language:has(select:focus-visible) {
   outline: 3px solid var(--rust);
@@ -168,10 +155,6 @@ main {
   margin: 0 auto;
   padding: clamp(30px, 5.3vh, 68px) 28px 22px;
 }
-.intro {
-  margin-bottom: 30px;
-}
-.eyebrow,
 .step-label {
   font-size: 11px;
   font-weight: 750;
@@ -180,9 +163,6 @@ main {
   line-height: 1.4;
   color: var(--accent);
 }
-.eyebrow {
-  gap: 8px;
-}
 h1,
 h2,
 .quote {
@@ -190,20 +170,15 @@ h2,
   text-wrap: balance;
 }
 h1 {
-  font-weight: 580;
+  font-weight: 720;
   font-size: clamp(47px, 5.2vw, 73px);
-  letter-spacing: -0.052em;
+  letter-spacing: -0.025em;
   line-height: 1.1;
   margin: 7px 0 10px;
 }
 h1 em {
-  font-weight: 540;
-  color: var(--accent);
-}
-.subtitle {
-  color: var(--muted);
-  font-size: 16px;
-  letter-spacing: -0.28px;
+  font-style: normal;
+  color: var(--pine);
 }
 .scene {
   display: grid;
@@ -227,7 +202,7 @@ h1 em {
   position: relative;
   min-height: 286px;
   flex: 1 1 0;
-  background: #c08e3a;
+  background: var(--gold);
 }
 .art img {
   object-fit: cover;
@@ -265,6 +240,9 @@ h1 em {
 .caller-body {
   padding: 22px 28px 28px;
   position: relative;
+  background: var(--pine);
+  margin-top: -14px;
+  border-radius: 26px 26px 0 0;
 }
 .speaker {
   justify-content: space-between;
@@ -283,7 +261,7 @@ h1 em {
 .customer-tag {
   font-size: 13px;
   font-weight: 450;
-  color: #c8d2bc;
+  color: #d3f7ed;
   display: inline-flex;
   align-items: center;
   gap: 10px;
@@ -388,8 +366,8 @@ h1 em {
 }
 h2 {
   font-size: clamp(23px, 2vw, 28px);
-  font-weight: 580;
-  letter-spacing: -0.9px;
+  font-weight: 690;
+  letter-spacing: -0.025em;
   line-height: 1.2;
 }
 .example {
@@ -438,11 +416,14 @@ h2 {
 .feedback h2 span {
   width: 34px;
   height: 34px;
-  background: var(--tint);
+  background: var(--gold);
   border-radius: 17px;
   display: grid;
   place-items: center;
   flex: none;
+}
+.feedback[data-pass="true"] h2 span {
+  background: var(--mint);
 }
 .feedback h2 span svg {
   width: 19px;
@@ -605,17 +586,6 @@ dialog code {
   }
 }
 @media (max-width: 790px) {
-  .topbar {
-    padding: 0 5%;
-    height: 69px;
-  }
-  .logo {
-    font-size: 21px;
-    gap: 6px;
-  }
-  .logo svg {
-    width: 40px;
-  }
   .wide {
     display: none;
   }
@@ -628,9 +598,6 @@ dialog code {
   main {
     max-width: 575px;
     padding: 28px 18px;
-  }
-  .intro {
-    margin: 0 2px 21px;
   }
   .scene {
     display: flex;
@@ -659,10 +626,6 @@ dialog code {
   h1 {
     font-size: clamp(33px, 8.6vw, 48px);
     margin: 9px 0;
-  }
-  .subtitle {
-    font-size: 14px;
-    line-height: 1.55;
   }
   .ticket {
     padding: 14px 15px;
@@ -704,9 +667,6 @@ dialog code {
   .tools {
     gap: 6px;
   }
-  .topbar {
-    gap: 4px;
-  }
   .wave span:nth-child(-n + 10) {
     display: none;
   }
@@ -732,12 +692,6 @@ dialog code {
   }
   .alternatives {
     gap: 12px;
-  }
-  .logo {
-    font-size: 19px;
-  }
-  .logo svg {
-    width: 35px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

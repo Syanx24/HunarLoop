@@ -1,13 +1,19 @@
 import type { Metadata } from "next";
-import "@fontsource-variable/epilogue";
-import "@fontsource-variable/fraunces";
-import "@fontsource-variable/fraunces/wght-italic.css";
+import "@fontsource-variable/outfit";
+import "@fontsource-variable/noto-sans-bengali";
+import "@fontsource-variable/noto-sans-tamil";
+import "@fontsource-variable/noto-sans-telugu";
+import "@fontsource-variable/noto-sans-devanagari";
+import "@fontsource-variable/noto-sans-gujarati";
+import "@fontsource-variable/noto-sans-kannada";
+import "@fontsource-variable/noto-sans-malayalam";
 import "./globals.css";
+import "./journey.css";
 
 export const metadata: Metadata = {
-  title: "The 6:01 callback · HunarLoop",
+  title: "HunarLoop · Learn by doing",
   description:
-    "Practise handling a delayed refund in English or Hinglish. See what happens when the customer calls back.",
+    "Practise algorithms, AI and machine learning, workplace English and sales with short interactive challenges.",
 };
 
 export default function RootLayout({

@@ -3,7 +3,7 @@ import { test, expect, type Page } from "@playwright/test";
 // The E2E server intentionally has no API key. All live scenarios below intercept
 // the local endpoint, so normal test runs never use Sarvam credits.
 async function loadExample(page: Page) {
-  await page.goto("/");
+  await page.goto("/practice");
   await expect(
     page.getByRole("button", { name: "Enable live voice" }),
   ).toBeVisible();
@@ -83,7 +83,7 @@ test("microphone denial allows a typed answer and playback failure keeps the tex
       },
     });
   });
-  await page.goto("/");
+  await page.goto("/practice");
   await expect(
     page.getByRole("button", { name: "Start recording" }),
   ).toBeVisible();
@@ -136,7 +136,7 @@ test("a synthetic recording can be reviewed, edited and sent", async ({
       },
     });
   });
-  await page.goto("/");
+  await page.goto("/practice");
   await page.getByRole("button", { name: "Start recording" }).click();
   await expect(page.getByText("0:01 / 0:20")).toBeVisible();
   await page.getByRole("button", { name: "Stop recording" }).click();

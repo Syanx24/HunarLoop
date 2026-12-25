@@ -4,12 +4,12 @@ import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "motion/react";
 import {
+  ArrowLeft,
   ArrowRight,
   Check,
   ChevronDown,
   CircleHelp,
   Clock3,
-  Headset,
   Languages,
   Lightbulb,
   LoaderCircle,
@@ -29,6 +29,8 @@ import {
 } from "@/lib/scenario";
 import { Recorder } from "./recorder";
 import { Player } from "./player";
+import { Brand } from "./brand";
+import { LessonIntro } from "./lesson-intro";
 
 type Result = Outcome & { text: string };
 const label = {
@@ -36,28 +38,6 @@ const label = {
   promise: "An unconfirmed promise",
   unclear: "Clarify the timing",
 };
-
-function Brand() {
-  return (
-    <div className="logo" aria-label="HunarLoop">
-      <svg
-        viewBox="0 0 58 42"
-        width="50"
-        aria-hidden="true"
-        fill="none"
-        strokeWidth="6.5"
-        strokeLinecap="round"
-      >
-        <path
-          stroke="currentColor"
-          d="M29 22C19 4 5 9 5 22s14 18 24 0 24-13 24 0c0 13-14 18-24 0Z"
-        />
-        <path stroke="var(--rust)" d="M17 33Q23 33 29 22Q36 10 42 11" />
-      </svg>
-      <span>HunarLoop</span>
-    </div>
-  );
-}
 
 function TicketDetails({
   language,
@@ -98,7 +78,10 @@ function TicketDetails({
   );
 }
 
-export function Practice() {
+export function Practice({
+  onBack,
+  onComplete,
+}: { onBack?: () => void; onComplete?: () => void } = {}) {
   const [language, setLanguage] = useState<Language>("en");
   const [live, setLive] = useState<boolean | null>(null);
   const [samples, setSamples] = useState(false);
@@ -159,24 +142,33 @@ export function Practice() {
   return (
     <MotionConfig reducedMotion="user">
       <header>
-        <div className="topbar">
-          <Brand />
+        <div className="site-bar wrap">
+          {onBack ? (
+            <button className="nav-link" onClick={onBack}>
+              <ArrowLeft size={17} aria-hidden />
+              My path
+            </button>
+          ) : (
+            <Brand />
+          )}
           <div className="tools">
-            <label className="language">
-              <Languages size={18} aria-hidden />
-              <select
-                aria-label="Practice language"
-                value={language}
-                onChange={(e) => {
-                  reset();
-                  setLanguage(e.target.value as Language);
-                }}
-              >
-                <option value="en">English</option>
-                <option value="hinglish">Hinglish</option>
-              </select>
-              <ChevronDown size={15} aria-hidden />
-            </label>
+            {!onComplete && (
+              <label className="language">
+                <Languages size={18} aria-hidden />
+                <select
+                  aria-label="Practice language"
+                  value={language}
+                  onChange={(e) => {
+                    reset();
+                    setLanguage(e.target.value as Language);
+                  }}
+                >
+                  <option value="en">English</option>
+                  <option value="hinglish">Hinglish</option>
+                </select>
+                <ChevronDown size={15} aria-hidden />
+              </label>
+            )}
             <Button onClick={() => show("help")} aria-label="How it works">
               <CircleHelp size={19} />
               <span className="wide">How it works</span>
@@ -185,29 +177,25 @@ export function Practice() {
         </div>
       </header>
 
-      <main>
-        <div className="intro">
-          <p className="eyebrow">
-            <Headset size={16} />
-            Customer support
-          </p>
-          <h1>
-            The <em>6:01</em> callback
-          </h1>
-          <p className="subtitle">
-            You’re the support agent. Help Meera understand when to expect her
-            refund.
-          </p>
-        </div>
+      <main className="lesson-main">
+        <LessonIntro
+          skill="communication"
+          title="The 6:01 callback"
+          prompt={
+            language === "en"
+              ? "You’re the support agent. Help Meera understand when to expect her refund."
+              : "आप support agent हैं। Meera को बताइए कि refund कब तक आ सकता है।"
+          }
+        />
 
         <div className="scene">
           <section className="caller" aria-label="Customer call">
             <div className="art">
               <Image
-                src="/caller.png"
-                alt="Meera on her phone, waiting for a refund"
-                width={1448}
-                height={1086}
+                src="/phone.svg"
+                alt="A ringing telephone"
+                width={600}
+                height={450}
                 preload
                 sizes="(max-width: 800px) 100vw, 460px"
               />
@@ -252,6 +240,7 @@ export function Practice() {
               <motion.div
                 key="result"
                 className="feedback"
+                data-pass={answer.verdict === "accurate"}
                 initial={{ opacity: 0, y: 6 }}
                 animate={{ opacity: 1, y: 0 }}
               >
@@ -268,10 +257,16 @@ export function Practice() {
                   {label[answer.verdict]}
                 </h2>
                 <p lang={lang}>{answer.feedback}</p>
-                <Button variant="filled" onClick={reset}>
-                  <RotateCcw size={17} />
-                  Try again
-                </Button>
+                {onComplete && answer.verdict === "accurate" ? (
+                  <Button variant="filled" onClick={onComplete}>
+                    Back to my path <ArrowRight size={18} />
+                  </Button>
+                ) : (
+                  <Button variant="filled" onClick={reset}>
+                    <RotateCcw size={17} />
+                    Try again
+                  </Button>
+                )}
               </motion.div>
             ) : live === null ? (
               <p className="loading">
@@ -367,8 +362,9 @@ export function Practice() {
                 </li>
               </ol>
               <p>
-                Changing language starts a new call. Live audio and replies go
-                to Sarvam for processing. Use only fictional details.
+                {!onComplete && "Changing language starts a new call. "}Live
+                audio and replies go to Sarvam for processing. Use only
+                fictional details.
               </p>
               <Button variant="filled" onClick={() => modal.current?.close()}>
                 Got it
@@ -377,8 +373,9 @@ export function Practice() {
           ) : (
             <>
               <p>
-                Open <code>.env.local</code> in the project root. Paste your Sarvam
-                key after the equals sign, then save. Use <code>.env.example</code>
+                Open <code>.env.local</code> in the project root. Paste your
+                Sarvam key after the equals sign, then save. Use{" "}
+                <code>.env.example</code>
                 as the template if needed. Keep the file private.
               </p>
               <p>

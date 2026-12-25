@@ -16,31 +16,37 @@
     "node": "24.x"
   },
   "dependencies": {
-    "@fontsource-variable/epilogue": "^5",
-    "@fontsource-variable/fraunces": "^5",
+    "@fontsource-variable/noto-sans-bengali": "^6.0.0",
+    "@fontsource-variable/noto-sans-devanagari": "^6.0.0",
+    "@fontsource-variable/noto-sans-gujarati": "^6.0.0",
+    "@fontsource-variable/noto-sans-kannada": "^6.0.0",
+    "@fontsource-variable/noto-sans-malayalam": "^6.0.0",
+    "@fontsource-variable/noto-sans-tamil": "^6.0.0",
+    "@fontsource-variable/noto-sans-telugu": "^6.0.0",
+    "@fontsource-variable/outfit": "^6.0.0",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "^2",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2",
     "lucide-react": "1.96.0",
     "motion": "^12",
-    "server-only": "^0.0.1",
-    "tailwind-merge": "^3",
-    "zod": "^4",
     "next": "16.5.3",
     "react": "19.3.1",
-    "react-dom": "19.3.1"
+    "react-dom": "19.3.1",
+    "server-only": "^0.0.1",
+    "tailwind-merge": "^3",
+    "zod": "^4"
   },
   "devDependencies": {
+    "@playwright/test": "^1",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^24",
-    "@playwright/test": "^1",
-    "vitest": "^4",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^4"
   }
 }

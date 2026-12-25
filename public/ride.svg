@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 164" fill="none">
+  <!-- Rolling hills -->
+  <circle cx="168" cy="146" r="112" fill="#ffb638"/>
+  <path d="M5 163q93-42 198-29 76 8 105 30Z" fill="#388477"/>
+  <path d="M72 164q136-60 248-42v42Z" fill="#215e54"/>
+  <path d="M24 87q4-8 13-8 5-16 23-10 13 0 16 10 15-1 15 8zm177-31q3-8 14-8 8-19 25-7 17-8 23 7 11-1 15 8z" fill="#ffffea"/>
+  <g stroke="#211d19" stroke-width="2.2" stroke-linecap="round">
+    <path d="M48 111l35-4m-47 14 40-5m9-32 12-2m120-12 8-6m-6 12 12-1m-14 7 6 3"/>
+  </g>
+  <!-- Scooter -->
+  <g transform="rotate(-6 159 95)">
+    <g fill="#211d19">
+      <circle cx="111" cy="131" r="17"/><circle cx="208" cy="131" r="17"/>
+    </g>
+    <g fill="#ffffea">
+      <circle cx="111" cy="131" r="6"/><circle cx="208" cy="131" r="6"/>
+    </g>
+    <path d="M116 91q29-5 33 26h33q9-6-3-38l10-2q10 19 9 39l-10 12h-81z" fill="#236056"/>
+    <path d="M81 124q5-32 32-32h25q9 6 10 32Z" fill="#409888"/>
+    <path d="M99 111q15-11 33-5" stroke="#ffffea" stroke-width="3" stroke-linecap="round"/>
+    <path d="M182 82q15 24 3 41h17q4-27-11-45z" fill="#409888"/>
+    <path d="M181 127q6-17 21-18 23 1 28 18Z" fill="#409888"/>
+    <path d="M108 88q3-6 35-6 7 0 9 11l-50 2z" fill="#211d19"/>
+    <path d="M174 75l13-5q13-3 12 13l-24-2z" fill="#185c59"/>
+    <ellipse cx="198" cy="76" rx="5" ry="8" fill="#ffffea"/>
+    <path d="M159 76h20" stroke="#211d19" stroke-width="6" stroke-linecap="round"/>
+    <!-- Rider -->
+    <path d="M127 75l43 3-11 32h-11l3-20-24-2z" fill="#272433"/>
+    <path d="M147 106l12-3v7q13 1 13 7h-26z" fill="#fffdea"/>
+    <path d="M120 36q-14 11-10 48l34 2 1-46z" fill="#a9a1fa"/>
+    <path d="M111 60l33 4 1 6-35-4m2-15 33 5v-6l-28-7z" fill="#ffffea"/>
+    <path d="M133 50q10 21 16 27 25 5 29-2l-7-6-15 1-11-25z" fill="#85321f"/>
+    <path d="M128 41q11-11 19 4l8 13-18 8z" fill="#aaa2f9"/>
+    <path d="M129 29l-20 8Q90 23 72 32l5 8-2 11q15-11 29-6l23 1z" fill="#fffdea"/>
+    <path d="M127 25l9-17 22 3 1 12 5 4-5 3q-2 10-17 6l-4 9-16-8z" fill="#a23e20"/>
+    <path d="M132 30q-5-3-10-9-18 5-23-8 6 1 11-4t17-2q6-6 19-5 21 1 20 11l-25 5-4 13z" fill="#211d19"/>
+    <path d="M139 18h24q1 11-6 6l-3-4q-2 11-10 4l-3-3z" fill="#211d19"/>
+    <path d="M147 29l10 1q-5 8-10-1" fill="#ffffea"/>
+    <path d="M119 32l22 8-4 5-21-7z" fill="#ffffea"/>
+  </g>
+  <path d="M81 10q2 9 8 10-8 2-8 8-1-7-8-8 8-3 8-10m177 73q2 12 11 13-9 2-11 12-1-10-10-12 10-3 10-13" fill="#211d19"/>
+</svg>

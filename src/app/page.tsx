@@ -1,5 +1,5 @@
-import { Practice } from "@/components/practice";
+import { Landing } from "@/components/landing";
 
 export default function Home() {
-  return <Practice />;
+  return <Landing />;
 }

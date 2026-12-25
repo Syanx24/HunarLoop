@@ -1,4 +1,6 @@
 import { defineConfig } from "@playwright/test";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 
 export default defineConfig({
   testDir: "./tests",
@@ -8,7 +10,10 @@ export default defineConfig({
     url: "http://127.0.0.1:3137",
     reuseExistingServer: false,
     timeout: 90_000,
-    env: { SARVAM_API_KEY: "" },
+    env: {
+      SARVAM_API_KEY: "",
+      HUNARLOOP_DATA_DIR: join(tmpdir(), "hunarloop-e2e-" + process.pid),
+    },
   },
   use: {
     baseURL: "http://127.0.0.1:3137",

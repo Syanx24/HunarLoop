@@ -1,6 +1,15 @@
 # HunarLoop
 
-**The 6:01 callback** is a short customer support exercise in English or Hinglish. Meera has waited five days for ₹1,499. Her ticket guarantees a status update by 6 PM. The learner responds and hears how the customer understood their answer.
+HunarLoop offers four three-lesson paths. Sign up, choose your role and goal, then select a skill, language and daily practice target. **My path** shows the next lesson. Complete a challenge to unlock the next one, or replay a completed lesson.
+
+| Skill | Language options | Lessons |
+|---|---|---|
+| Data structures and algorithms (DSA) | C, C++, Java, Python | Read an array, find a match, search a sorted array |
+| AI and machine learning | Python | Choose a target, split data, measure accuracy |
+| Communication skills | English | Give a clear update, clarify a request, handle a customer callback |
+| Sales | English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada, Malayalam | Discover needs, handle a price objection, close a sale |
+
+Coding tasks use interactive code examples and calculated previews. They do not execute user code. Sales tasks use localized conversations with authored replies and coaching. Live voice is available in the callback exercise with a configured Sarvam key. The standalone callback demo supports both English and Hinglish.
 
 ## Run locally
 
@@ -11,7 +20,13 @@ npm ci
 npm run dev
 ```
 
-Open [HunarLoop on this computer](http://127.0.0.1:3000). Without a key, choose one of three clearly labeled written samples. They illustrate different decisions and do not invoke a model or assess your own speech.
+Open [HunarLoop on this computer](http://127.0.0.1:3000). You can also [try the customer support demo](http://127.0.0.1:3000/practice) without an account. In **The 6:01 callback**, Meera’s ticket guarantees a status update by 6 PM. Without a key, choose one of three sample replies to see how Meera might interpret your answer. Samples use no model and do not assess your own speech.
+
+### Local accounts
+
+Use a test email and a unique password. This local version does not send verification or password reset emails. The account is created when you confirm your language and daily goal. Preferences and lesson completion persist between visits. Each skill and language combination maintains separate progress. The daily goal is a preference. Time spent is not measured.
+
+The server stores local profiles, salted scrypt password hashes and session token digests in SQLite. On Windows the default file is `%LOCALAPPDATA%\HunarLoop\accounts.sqlite`. On other systems it defaults to `~/.local/share/HunarLoop/accounts.sqlite`. Set `HUNARLOOP_DATA_DIR` to use a different private folder outside the repository. Sessions use an HTTP-only cookie and expire after seven days. Logging out revokes the current session.
 
 ### Enable live practice
 
@@ -49,8 +64,8 @@ With live practice running on port 3000, run `npm run benchmark -- --live --coun
 
 ## Scope and privacy
 
-The current exercise runs on loopback only. It has no account, database or public deployment. Requests are limited to 36 new operations per minute per running process. This local safeguard is not a multi-user quota. Do not expose the development server to the internet.
+The app runs on loopback only. The practice API limits requests to 36 new operations per minute per running process. This local safeguard is not a multi-user quota. Do not expose the development server to the internet.
 
 Live audio and confirmed answers are processed by Sarvam. Use fictional details. The app does not write microphone recordings to storage. For retries and playback, short-lived in-memory records hold recent results and approved reply text. Expired records are removed on subsequent requests or server shutdown. The sample path is entirely local.
 
-The original caller illustration in `public/caller.png` was created with OpenAI image generation for HunarLoop. The interface uses Epilogue, Fraunces and Lucide icons.
+HunarLoop uses original SVG illustrations for the skateboarder, scooter rider, ringing phone and skill icons, with Outfit, Noto Sans and Lucide interface icons.
