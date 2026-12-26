@@ -11,6 +11,7 @@ async function loadExample(page: Page) {
   await expect(
     page.getByRole("button", { name: "Enable live voice" }),
   ).toBeVisible();
+  await expect(page.getByRole("combobox")).toHaveCount(1);
   await expect(page.getByRole("img")).toHaveJSProperty("complete", true, {
     timeout: 20000,
   });
@@ -35,9 +36,6 @@ test("guest practice supports all ten question and callback languages on mobile"
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
     await page.getByRole("button", { name: "Try again" }).click();
   }
-  await page.locator("[data-app-language]").selectOption("bn");
-  await page.reload();
-  await expect(page.locator(".caller .quote")).toContainText(question.bn);
 });
 
 test("a sample callback changes with the promise and can be reset", async ({
