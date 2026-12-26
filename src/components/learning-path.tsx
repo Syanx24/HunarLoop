@@ -294,7 +294,7 @@ function LoadedPath({ profile, setProfile, preferred }: {
           busy={busy} error={warning} />
       ) : view === "reward" ? (
         <main className="victory-card">
-          <Companion shape="purple" pose="cheer" />
+          <Companion shape="sun" pose="cheer" />
           <p>{t("Milestone")} {unit + 1} · {t("Completed")}</p>
           <h1>{course.milestones[unit]}</h1>
           <strong>{t("Milestone reward")} · +{treasureXP} XP</strong>

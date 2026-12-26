@@ -222,22 +222,24 @@ export function Landing() {
           </div>
         </section>
         <section className="how-section wrap" id="how">
-          <h2>{t.how}</h2>
-          <ol>
-            {steps.map(([title, detail], i) => (
-              <li key={title}>
-                <span aria-hidden>
-                  <Companion
-                    shape={i === 0 ? "purple" : i === 1 ? "green" : "white"}
-                  />
-                </span>
-                <h3>
-                  {i + 1}. {title}
-                </h3>
-                <p>{detail}</p>
-              </li>
-            ))}
-          </ol>
+          <div className="wrap">
+            <h2>{t.how}</h2>
+            <ol>
+              {steps.map(([title, detail], i) => (
+                <li key={title}>
+                  <span aria-hidden>
+                    <Companion
+                      shape={i === 0 ? "sun" : i === 1 ? "loop" : "berry"}
+                    />
+                  </span>
+                  <h3>
+                    {i + 1}. {title}
+                  </h3>
+                  <p>{detail}</p>
+                </li>
+              ))}
+            </ol>
+          </div>
         </section>
         <section className="faq-section wrap" id="faq">
           <h2>{t.common}</h2>

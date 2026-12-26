@@ -21,7 +21,7 @@ import {
 import { LoopMark } from "./loop-mark";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
 import { demoCopy } from "@/lib/demo-copy";
-import { useLocale } from "./locale";
+import { LanguagePicker, useLocale } from "./locale";
 import { Button } from "./ui/button";
 import { api, isLive } from "@/lib/client";
 import { refreshCredits, useCredits } from "./use-credits";
@@ -157,10 +157,10 @@ export function Practice({
             <Brand />
           )}
           <div className={"tools " + styles.tools}>
+            {!onComplete && <LanguagePicker />}
             {!onComplete && (
-              <label className="display-language">
+              <label className="language">
                 <Languages size={18} aria-hidden />
-                <span>{nativeNames[language]}</span>
                 <select
                   aria-label={d("Practice language")}
                   value={language}

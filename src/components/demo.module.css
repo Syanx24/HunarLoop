@@ -106,4 +106,8 @@
   .tools :global(.wide) {
     display: none;
   }
+
+  .tools :global(.display-language) {
+    max-width: 42%;
+  }
 }
