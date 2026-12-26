@@ -21,7 +21,7 @@ type Props = {
   onSettings: () => void;
 };
 
-const friends = ["loop", "berry", "sun"] as const;
+const friends = ["green", "white", "purple"] as const;
 const kinds = ["Quick lesson", "Quiz", "Podcast", "Practice", "Complete the task", "Quiz", "Practice", "Challenge"] as const;
 const symbols = [Lightbulb, CircleHelp, Headphones, MousePointerClick, Puzzle, CircleHelp, MessageCircle, Trophy];
 
@@ -76,7 +76,7 @@ export function Roadmap({ profile, error, start, onSkill, onSettings }: Props) {
               <span>{finished ? t("All lessons complete") : label(current)}</span>
               {finished ? (
                 <span className="skill-art">
-                  <Companion shape="sun" pose="cheer" />
+                  <Companion shape="purple" pose="cheer" />
                 </span>
               ) : (
                 <SkillArt skill={skill} />

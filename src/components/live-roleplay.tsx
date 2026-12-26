@@ -168,7 +168,7 @@ export function LiveRoleplay({
           {call && <span>{call.live ? t("Live practice") : c.offline}</span>}
         </div>
         <div className={s.face}>
-          <Companion shape={partner === "Parthi" ? "berry" : "loop"}
+          <Companion shape={partner === "Parthi" ? "white" : "green"}
             pose={call?.mood === "skeptical" ? "hint" : call?.mood === "interested" ? "cheer" : "guide"} />
         </div>
         <div className={s.badge}>

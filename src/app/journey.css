@@ -121,11 +121,11 @@
   transform: rotate(-14deg);
 }
 .hero::after {
-  width: 83%;
-  height: 67%;
+  width: 105%;
+  height: 70%;
   background: var(--teal);
   right: -23%;
-  bottom: -48%;
+  bottom: -42%;
   transform: rotate(-10deg);
 }
 .hero-copy {
@@ -174,6 +174,8 @@
   font-weight: 600;
 }
 .hero-art {
+  grid-column: 2;
+  grid-row: 1;
   width: 100%;
   height: auto;
   display: block;
@@ -935,8 +937,8 @@ label:has(:checked) .picked {
   }
   .hero:after {
     width: 153%;
-    height: 37%;
-    bottom: -25%;
+    height: 46%;
+    bottom: -30%;
     right: -24%;
     transform: rotate(-4deg);
   }

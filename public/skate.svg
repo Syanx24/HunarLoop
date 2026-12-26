@@ -128,6 +128,7 @@
   </g>
   <!-- Kicked-up deck -->
   <g class="ride">
+    <g transform="translate(35 0)">
     <g transform="rotate(-7 350 388)">
       <ellipse class="shadow" cx="346" cy="444" rx="126" ry="6" fill="#211d19" opacity=".22"/>
     </g>
@@ -197,6 +198,7 @@
           <path class="shine" d="M428 152l2 12 13 1-13 8-5 12-4-10-13-1 13-9z" fill="#fffde7"/>
         </g>
       </g>
+    </g>
     </g>
   </g>
 </svg>

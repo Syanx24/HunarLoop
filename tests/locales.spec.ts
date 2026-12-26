@@ -53,10 +53,35 @@ test("switching between the ten app languages preserves a learner's track", asyn
     .toMatchObject({skill:"dsa",language:"cpp",completed:0});
 });
 
-test("the original illustrations appear on the home and account screens", async ({page}) => {
+test("landing mascots and shared language pickers keep their intended UI", async ({page}) => {
+  await page.setViewportSize({ width: 1516, height: 768 });
   await page.goto("/");
   await expect(page.locator(".hero-art")).toHaveAttribute("src", "/skate.svg");
   await expect(page.locator(".hero img")).toHaveCount(1);
+  const heroBox = await page.locator(".hero").boundingBox();
+  const artBox = await page.locator(".hero-art").boundingBox();
+  const skillsBox = await page.locator("#skills").boundingBox();
+  const howBox = await page.locator("#how").boundingBox();
+  if (!heroBox || !artBox || !skillsBox || !howBox)
+    throw new Error("A landing-page section is missing its layout box.");
+  expect(artBox.x).toBeGreaterThan(heroBox.x + heroBox.width / 2);
+  expect(howBox.x).toBe(skillsBox.x);
+  expect(howBox.x + howBox.width).toBe(skillsBox.x + skillsBox.width);
+  const companions = page.locator("#how .companion");
+  await expect(companions).toHaveCount(3);
+  await expect(companions.nth(0)).toHaveClass(/pal-purple/);
+  await expect(companions.nth(1)).toHaveClass(/pal-green/);
+  await expect(companions.nth(2)).toHaveClass(/pal-white/);
   await page.goto("/signup");
-  await expect(page.locator(".friendly-band .pal-peek")).toBeVisible();
+  const mascot = page.locator(".friendly-band .pal-peek");
+  await expect(mascot).toBeVisible();
+  await expect(mascot).toHaveClass(/pal-purple/);
+  const eyes = mascot.locator(".pal-eyes");
+  await expect.poll(() => eyes.evaluate((el) => getComputedStyle(el).scale)).toBe("none");
+  await page.getByLabel("Password", { exact: true }).focus();
+  await expect.poll(() => eyes.evaluate((el) => getComputedStyle(el).scale)).toBe("1 0.09");
+  await page.goto("/practice");
+  await expect(page.locator(".tools .display-language")).toBeVisible();
+  await expect(page.locator(".tools .display-language")).toContainText("English");
+  await expect(page.getByLabel("Practice language")).toBeVisible();
 });
