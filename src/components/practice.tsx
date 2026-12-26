@@ -161,8 +161,9 @@ export function Practice({
           )}
           <div className={"tools " + styles.tools}>
             {!onComplete && (
-              <label className="language">
+              <label className="display-language">
                 <Languages size={18} aria-hidden />
+                <span>{nativeNames[language]}</span>
                 <select
                   aria-label={d("Practice language")}
                   value={language}

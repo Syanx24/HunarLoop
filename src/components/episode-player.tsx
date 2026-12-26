@@ -152,13 +152,13 @@ function Conversation({
           </p>
           <div className={styles.studio} aria-hidden>
             <div data-speaking={playing && active % 2 === 0}>
-              <Companion shape="berry" pose="guide" />
+              <Companion shape="white" pose="guide" />
             </div>
             <span>
               <Mic size={40} strokeWidth={2.4} />
             </span>
             <div data-speaking={playing && active % 2 === 1}>
-              <Companion shape="loop" pose="guide" />
+              <Companion shape="green" pose="guide" />
             </div>
           </div>
         </div>
