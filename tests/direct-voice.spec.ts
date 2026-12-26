@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
 import { installSyntheticMic } from "./synthetic-mic";
+import { mockVoiceWallet } from "./voice-credit-fixture";
 
 const calls = { communication: "en", sales: "bn" } as const;
 type Skill = keyof typeof calls;
@@ -32,8 +33,13 @@ async function practise(page: Page, skill: Skill) {
   const scene = page.locator("[data-roleplay]");
   await expect(scene).toHaveAttribute("data-roleplay", skill);
   await expect(scene).toHaveAttribute("data-stage", "idle");
+  if (skill === "communication") {
+    await expect(page.locator("[data-app-language]")).toHaveCount(0);
+    await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  }
   await checkWidth(page);
-  await scene.getByRole("button", { name: /^(Start call|কল শুরু করুন)$/u }).click();
+  await expect(scene.locator("[data-role-live]")).toBeDisabled();
+  await scene.locator("[data-role-guided]").click();
   for (let turn = 1; turn <= 3; turn++) {
     await expect(scene.getByText(turn + " / 3", { exact: true })).toBeVisible();
     const prompt = scene.getByRole("heading", { level: 1 });
@@ -53,11 +59,15 @@ async function practise(page: Page, skill: Skill) {
 for (const skill of ["communication", "sales"] as const) {
   test("guest can open " + skill + " directly and get feedback", async ({ page }) => {
     expect(await profile(page)).toBeNull();
+    if (skill === "communication") {
+      await page.context().addCookies([{ name: "hunarloop_locale", value: "bn", url: "http://127.0.0.1:3137" }]);
+    }
     await practise(page, skill);
     expect(await profile(page)).toBeNull();
   });
 
-  test("direct " + skill + " records through the guest endpoint and lets me review my words", async ({ page }, info) => {
+  test("direct " + skill + " records after consent and lets me review my words", async ({ page }, info) => {
+    await mockVoiceWallet(page);
     await installSyntheticMic(page);
     const language = calls[skill];
     const text = language === "bn" ? "আপনার বাজেট কত?" : "We built a booking app.";
@@ -72,12 +82,13 @@ for (const skill of ["communication", "sales"] as const) {
       const input = req.postDataJSON();
       expect(input).toMatchObject({ skill, language, lesson: 1 });
       if (input.kind === "voice") return route.fulfill({ status: 503, json: { error: "Offline" } });
-      const original = await route.fetch();
+      expect(input).toMatchObject({ kind: "start", live: true, requestId: expect.any(String) });
+      const original = await route.fetch({ postData: { ...input, live: false } });
       await route.fulfill({ response: original, json: { ...await original.json(), live: true } });
     });
     await page.goto("/practice/" + skill);
     const scene = page.locator("[data-roleplay]");
-    await expect(scene.getByRole("button", { name: "Start call" })).toBeVisible();
+    await expect(scene.getByRole("button", { name: "Start call · 3 LoopCredits" })).toBeEnabled();
     await page.screenshot({ path: info.outputPath(skill + ".png"), fullPage: true });
     await scene.getByRole("button", { name: "Start call" }).click();
     await expect(scene).toHaveAttribute("data-stage", "ready");

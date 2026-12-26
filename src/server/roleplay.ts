@@ -8,6 +8,8 @@ import { configured, request, voicePodcastTurn, type PodcastTurn } from "./sarva
 import { fixedPromptAudio, voices } from "./podcast";
 import { validateTurn } from "./podcast-audio";
 import { validRecording } from "./audio";
+import { beginDebit, finishDebit, requireDebit, reverseDebit } from "./credits";
+import { withSpend } from "./meter";
 
 export class RoleError extends Error {
   constructor(public status: number, message: string) {
@@ -15,8 +17,11 @@ export class RoleError extends Error {
   }
 }
 
+type Charge = { userId: string; requestId: string };
+
 type Session = {
   owner: string;
+  charge?: Charge;
   path: RolePath;
   expires: number;
   scene: Scene;
@@ -51,13 +56,31 @@ function owner(cookie: string) {
   return createHash("sha256").update(cookie).digest("hex");
 }
 
-export function startRole(cookie: string, path: RolePath): RoleState {
+export function startRole(cookie: string, path: RolePath, charge?: Charge): RoleState {
   prune();
-  if (sessions.size >= 64) sessions.delete(sessions.keys().next().value!);
   const scene = roleScene(path);
+  if (charge) {
+    if (!configured()) throw new RoleError(503, "Live practice unavailable.");
+    // Retry a lost Start response without creating another hold or another call.
+    for (const session of sessions.values()) {
+      if (session.charge?.userId === charge.userId && session.charge.requestId === charge.requestId) {
+        return findRole(cookie, path, session.state.id).state;
+      }
+    }
+    beginDebit(charge.userId, charge.requestId, "voice");
+  }
+  if (sessions.size >= 64) {
+    // Keep the finite free demo pool from evicting live calls.
+    const oldest = [...sessions.values()].find((s) => !s.charge || s.state.report);
+    if (oldest) sessions.delete(oldest.state.id);
+    else {
+      if (charge) reverseDebit(charge.userId, charge.requestId);
+      throw new RoleError(429, "Please try again later.");
+    }
+  }
   const state: RoleState = {
     id: randomUUID(),
-    live: configured(),
+    live: !!charge,
     partner: scene.partner,
     mood: "neutral",
     goal: scene.goal,
@@ -65,7 +88,7 @@ export function startRole(cookie: string, path: RolePath): RoleState {
     samples: examples(scene, []),
   };
   sessions.set(state.id, {
-    owner: owner(cookie), path, state, scene, marks: [],
+    owner: owner(cookie), path, state, scene, charge, marks: [],
     expires: Date.now() + lifetime,
     privateAudio: new Map(),
   });
@@ -83,14 +106,37 @@ export function findRole(cookie: string, path: RolePath, id: string) {
   return s;
 }
 
+// Charges are server-owned. Guided starts never receive a charge, even when a
+// provider key is installed. Only a complete live report consumes the hold.
+function spend<T>(s: Session, task: () => Promise<T>) {
+  if (!s.charge || !s.state.live || s.state.report || !configured())
+    throw new RoleError(409, "Start a live call first.");
+  const { userId, requestId } = s.charge;
+  requireDebit(userId, requestId, "voice");
+  return withSpend({ userId, requestId, feature: "voice" }, task);
+}
+
+function settle(s: Session, completed: boolean) {
+  const charge = s.charge;
+  if (!charge) return;
+  if (completed) finishDebit(charge.userId, charge.requestId);
+  else reverseDebit(charge.userId, charge.requestId);
+  s.charge = undefined;
+}
+
+export function endRole(s: Session) {
+  settle(s, false);
+  sessions.delete(s.state.id);
+}
+
 async function advance(s: Session, answer: string, sample: boolean) {
   const { state, scene, marks } = s;
-  let live = configured() && !sample;
+  let live = !!s.charge && configured() && !sample;
   let mark: Mark;
   if (live) {
     try {
       reserve();
-      mark = await modelMark(s.path, state, scene, marks, answer);
+      mark = await spend(s, () => modelMark(s.path, state, scene, marks, answer));
     } catch {
       // Never retry automatically or score from an unsupported model quote.
       live = false;
@@ -110,6 +156,8 @@ async function advance(s: Session, answer: string, sample: boolean) {
       report && report.score >= 60 ? "satisfied" : "interested",
     samples: done ? [] : examples(scene, updated),
   };
+  if (!sessions.has(state.id)) throw new RoleError(410, "This call has ended.");
+  if (!live || done) settle(s, live && done);
   s.marks = updated;
   s.state = result;
   s.lastRecording = undefined;
@@ -142,7 +190,7 @@ export async function hearRole(s: Session, turn: number) {
       .replaceAll("৩৫টি", "পঁয়ত্রিশটা")
       .replaceAll("Pro-তে", "প্রোতে")
       .replaceAll("Basic-এ", "বেসিকে") : text,
-    speaker: voices[language][Number(s.state.partner === "Sayan")],
+    speaker: voices[language][Number(s.state.partner === "Arjun")],
     model: "bulbul:v4-flash",
     output_audio_codec: "wav",
     language_code: (language === "hinglish" ? "hi" : language) + "-IN",
@@ -152,14 +200,18 @@ export async function hearRole(s: Session, turn: number) {
   };
   // A reaction may paraphrase personal details. Only the fixed, authored
   // branch goes through the shared line cache.
-  if (turn === 0 || !s.marks[turn - 1]?.reaction)
-    return fixedPromptAudio(settings, s.state.live);
   const existing = s.privateAudio.get(turn);
   if (existing) return existing;
-  if (!s.state.live || !configured())
+  const authored = turn === 0 || !s.marks[turn - 1]?.reaction;
+  // Read-only replays in guided mode, for past questions and after feedback.
+  if (!s.charge || s.state.report || turn !== s.marks.length) {
+    if (authored) return fixedPromptAudio(settings, false);
     throw new RoleError(503, "Voice playback is unavailable for this turn.");
-  reserve();
-  const audio = voicePodcastTurn(settings).then((bytes) => {
+  }
+  const audio = spend(s, async () => {
+    if (authored) return fixedPromptAudio(settings, true);
+    reserve();
+    const bytes = await voicePodcastTurn(settings);
     validateTurn(bytes);
     return bytes;
   }).catch((error) => {
@@ -171,7 +223,7 @@ export async function hearRole(s: Session, turn: number) {
 }
 
 export async function hearLearner(s: Session, audio: File) {
-  if (!configured() || s.state.report || s.pending?.turn === s.marks.length)
+  if (!s.charge || !configured() || s.state.report || s.pending?.turn === s.marks.length)
     throw new RoleError(409, "Start a live turn before recording.");
   if (audio.type !== "audio/wav" || audio.size > 2_097_152)
     throw new RoleError(422, "Use a WAV recording.");
@@ -187,11 +239,11 @@ export async function hearLearner(s: Session, audio: File) {
   form.set("model", "saaras:v4");
   form.set("mode", language === "hinglish" ? "codemix" : "transcribe");
   form.set("language_code", language === "hinglish" ? "unknown" : language + "-IN");
-  const result = request(
+  const result = spend(s, () => request(
     "/speech-to-text",
     form,
     z.object({ transcript: z.string().trim().max(1000) }),
-  ).then(({ transcript }) => {
+  )).then(({ transcript }) => {
     if (!transcript) throw new RoleError(422, "No speech detected. Try again or type your answer.");
     return transcript;
   }).catch((error) => {

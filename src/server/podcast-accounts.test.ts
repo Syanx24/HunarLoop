@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
 import { changeAccount } from "./local-accounts";
+import { configureCredits } from "./credits";
 import { cookieName } from "./local-request";
 
 vi.mock("server-only", () => ({}));
@@ -25,7 +26,7 @@ async function learner(name: string, language: string) {
     language,
   });
   const headers = { host, origin, cookie: cookieName + "=" + token };
-  const body = JSON.stringify({ ...episode, language });
+  const body = JSON.stringify({ ...episode, language, generate:true });
   return {
     preview(spoken = episode.spoken) {
       const query = new URLSearchParams({
@@ -77,6 +78,7 @@ afterEach(() => {
 it("replays a saved Bengali lesson for a different account after a module reload without Sarvam", async () => {
   using data = mkdtempDisposableSync(join(tmpdir(), "hunarloop-listeners-"));
   vi.stubEnv("HUNARLOOP_DATA_DIR", data.path);
+  configureCredits(true, 20);
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const wav = testAudio();
   const send = vi.fn(async () => Response.json({ audios: [wav] }));

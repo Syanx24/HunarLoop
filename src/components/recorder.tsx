@@ -4,10 +4,10 @@ import {
   Mic,
   Square,
   Keyboard,
-  LoaderCircle,
   Send,
   RotateCcw,
 } from "lucide-react";
+import { LoopMark } from "./loop-mark";
 import { useEffect, useRef, useState } from "react";
 import { startCapture, type Capture } from "@/lib/capture";
 import { api } from "@/lib/client";
@@ -15,6 +15,7 @@ import type { Language, Outcome } from "@/lib/scenario";
 import { demoCopy } from "@/lib/demo-copy";
 import { htmlLanguage } from "@/lib/languages";
 import { useLocale } from "./locale";
+import { refreshCredits } from "./use-credits";
 import { Button } from "./ui/button";
 
 const bars = [
@@ -24,11 +25,13 @@ type Stage =
   "idle" | "permission" | "recording" | "transcribing" | "edit" | "sending";
 
 export function Recorder({
+  evaluationId,
   language,
   onAnswer,
   onActive,
   onExamples,
 }: {
+  evaluationId: string;
   language: Language;
   onAnswer: (text: string, outcome: Outcome) => void;
   onActive: () => void;
@@ -90,7 +93,7 @@ export function Recorder({
       const form = new FormData();
       form.set("language", language);
       form.set("file", file, "answer.wav");
-      const response = await api(form, ctl.signal);
+      const response = await api(form, ctl.signal, evaluationId).finally(() => refreshCredits());
       const data = await response.json();
       if (ctl.signal.aborted) return;
       setText(data.text);
@@ -135,7 +138,8 @@ export function Recorder({
       const res = await api(
         { kind: "answer", language, text: text.trim() },
         ctl.signal,
-      );
+        evaluationId,
+      ).finally(() => refreshCredits());
       const data: Outcome = await res.json();
       if (!ctl.signal.aborted) onAnswer(text.trim(), data);
     } catch (err) {
@@ -177,14 +181,14 @@ export function Recorder({
             disabled={sending}
             placeholder={
               language === "en"
-                ? "What would you say to Parthi?"
+                ? "What would you say to Aditi?"
                 : demoCopy(language)("What would you say?")
             }
           />
           <div className="flex flex-wrap justify-between items-center gap-2">
-            <Button disabled={sending} onClick={reset}>
+            <Button disabled={sending} onClick={voice || error ? onExamples : reset}>
               <RotateCcw size={16} />
-              {d("Back to mic")}
+              {voice || error ? d("Sample replies") : d("Back to mic")}
             </Button>
             <Button
               variant="filled"
@@ -192,7 +196,7 @@ export function Recorder({
               onClick={submit}
             >
               {sending ? (
-                <LoaderCircle className="animate-spin" size={17} />
+                <LoopMark loading width={22} />
               ) : (
                 <Send size={17} />
               )}
@@ -212,7 +216,7 @@ export function Recorder({
               onClick={recording ? stop : record}
             >
               {waiting ? (
-                <LoaderCircle className="animate-spin" />
+                <LoopMark loading width={38} />
               ) : recording ? (
                 <Square fill="currentColor" />
               ) : (
@@ -236,7 +240,7 @@ export function Recorder({
               : d("Up to 20 seconds")}
           </p>
           {recording || waiting ? (
-            <Button onClick={reset}>{d("Cancel")}</Button>
+            <Button onClick={stage === "transcribing" ? onExamples : reset}>{d("Cancel")}</Button>
           ) : (
             <div className="alternatives">
               <Button

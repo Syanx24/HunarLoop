@@ -2,6 +2,7 @@
 
 import styles from "./demo.module.css";
 import Image from "next/image";
+import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "motion/react";
 import {
@@ -11,18 +12,19 @@ import {
   CircleHelp,
   Clock3,
   Languages,
-  LoaderCircle,
   Mic,
   PhoneIncoming,
   RotateCcw,
   Ticket,
   X,
 } from "lucide-react";
+import { LoopMark } from "./loop-mark";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
 import { demoCopy } from "@/lib/demo-copy";
 import { useLocale } from "./locale";
 import { Button } from "./ui/button";
-import { isLive } from "@/lib/client";
+import { api, isLive } from "@/lib/client";
+import { refreshCredits, useCredits } from "./use-credits";
 import {
   examples,
   question,
@@ -32,6 +34,7 @@ import {
 } from "@/lib/scenario";
 import { Recorder } from "./recorder";
 import { Player } from "./player";
+import { HostCharacter } from "./host-character";
 import { Brand } from "./brand";
 import { ResultCompanion } from "./companion";
 import { LessonIntro } from "./lesson-intro";
@@ -71,7 +74,7 @@ function TicketDetails({
           )
         ) : language === "en" ? (
           <>
-            Parthi will get an <strong>SMS update by 6 PM.</strong> The bank
+            Aditi will get an <strong>SMS update by 6 PM.</strong> The bank
             hasn’t confirmed when the refund will arrive.
           </>
         ) : (
@@ -97,9 +100,10 @@ export function Practice({
   const [samples, setSamples] = useState(false);
   const [answer, setAnswer] = useState<Result | null>(null);
   const [speaking, setSpeaking] = useState(true);
-  const [help, setHelp] = useState<"help" | "setup">("help");
-  const [checking, setChecking] = useState(false);
-  const [notice, setNotice] = useState(false);
+  const [playing, setPlaying] = useState(false);
+  const customerAudio = useRef<HTMLAudioElement>(null);
+  const wallet = useCredits();
+  const [evaluationId, setEvaluationId] = useState<string | null>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const responseHeading = useRef<HTMLHeadingElement>(null);
 
@@ -112,22 +116,13 @@ export function Practice({
       disposed = true;
     };
   }, []);
-  function show(kind: "help" | "setup") {
-    setNotice(false);
-    setHelp(kind);
-    modal.current?.showModal();
-  }
-  async function recheck() {
-    setChecking(true);
-    const available = await isLive();
-    setChecking(false);
-    setLive(available);
-    if (available) {
-      setSamples(false);
-      setSpeaking(true);
-      setAnswer(null);
-      modal.current?.close();
-    } else setNotice(true);
+  function leaveEvaluation() {
+    if (evaluationId && !answer) {
+      void api({ kind: "cancel", language }, AbortSignal.timeout(5000), evaluationId)
+        .catch(() => {}).finally(() => refreshCredits());
+    }
+    setEvaluationId(null);
+    setSpeaking(false);
   }
 
   function finish(result: Result) {
@@ -139,11 +134,13 @@ export function Practice({
     );
   }
   function reset() {
+    leaveEvaluation();
     setAnswer(null);
     setSpeaking(true);
   }
 
-  const sampleMode = samples || live === false;
+  const sampleMode = !evaluationId && (samples || !wallet);
+  const canStart = live && wallet?.enabled && wallet.balance >= 1;
   const lang = htmlLanguage(language);
   const speechId = answer ? answer.speechId : "prompt";
 
@@ -152,7 +149,7 @@ export function Practice({
       <header>
         <div className={"site-bar wrap " + styles.top}>
           {onBack ? (
-            <button className="nav-link" onClick={onBack}>
+            <button className="nav-link back-link" onClick={onBack}>
               <ArrowLeft size={17} aria-hidden />
               {t("My path")}
             </button>
@@ -179,7 +176,7 @@ export function Practice({
                 <ChevronDown size={15} aria-hidden />
               </label>
             )}
-            <Button onClick={() => show("help")} aria-label={d("How it works")}>
+            <Button onClick={() => modal.current?.showModal()} aria-label={d("How it works")}>
               <CircleHelp size={19} />
               <span className="wide">{d("How it works")}</span>
             </Button>
@@ -193,23 +190,25 @@ export function Practice({
           title={d("The 6:01 callback")}
           prompt={
             language === "en"
-              ? "You’re the support agent. Help Parthi understand when to expect her refund."
+              ? "You’re the support agent. Help Aditi understand when to expect her refund."
               : language === "hinglish"
-                ? "आप support agent हैं। Parthi को बताइए कि refund कब तक आ सकता है।"
+                ? "आप support agent हैं। Aditi को बताइए कि refund कब तक आ सकता है।"
                 : ticketCopy[language].intro
           }
         />
 
         <div className="scene">
           <section className="caller" aria-label={d("Customer call")}>
-            <div className="art">
+            <div className={"art " + styles.callback}>
+              <HostCharacter name="Aditi" audio={customerAudio} speaking={playing}
+                mood={answer?.verdict === "promise" ? "skeptical" : "neutral"} />
               <Image
                 src="/phone.svg"
                 alt={d("A ringing telephone")}
                 width={600}
                 height={450}
                 preload
-                sizes="(max-width: 800px) 100vw, 460px"
+                sizes="76px"
               />
               <span className="time" key={answer ? "late" : "early"}>
                 <Clock3 size={16} />
@@ -220,17 +219,20 @@ export function Practice({
               <div className="speaker">
                 <span>
                   <PhoneIncoming size={17} />
-                  {answer ? d("Parthi calls back") : "Parthi"}
+                  {answer ? d("Aditi calls back") : "Aditi"}
                   <span className="customer-tag">
                     {answer ? "" : d("Customer")}
                   </span>
                 </span>
-                {live && speechId && speaking && (
+                {evaluationId && speechId && speaking && (
                   <Player
+                    evaluationId={evaluationId}
                     key={language + speechId}
                     id={speechId}
                     language={language}
                     automatic={!!answer}
+                    audio={customerAudio}
+                    onPlayingChange={setPlaying}
                   />
                 )}
               </div>
@@ -280,7 +282,7 @@ export function Practice({
               </motion.div>
             ) : live === null ? (
               <p className="loading">
-                <LoaderCircle className="animate-spin" size={22} />
+                <LoopMark loading width={42} />
                 {d("Preparing your call…")}
               </p>
             ) : sampleMode ? (
@@ -299,29 +301,46 @@ export function Practice({
                     <ArrowRight size={18} />
                   </button>
                 ))}
+                {wallet ? (
+                  <Button className="live-link" onClick={() => setSamples(false)}>
+                    <Mic size={17} />
+                    {d("Back to voice")}
+                  </Button>
+                ) : (
+                  <Link className={styles.signIn} href="/login">
+                    {d("Sign in for AI feedback")} · 1 LoopCredit
+                  </Link>
+                )}
+              </div>
+            ) : !evaluationId ? (
+              <div className={styles.start}>
+                <h2>{d("What would you say?")}</h2>
+                <p>{canStart ? d("Speak or type one reply for AI feedback.") : d("AI feedback is unavailable. Try the free samples.")}</p>
+                <span>{wallet?.balance} LoopCredits</span>
                 <Button
-                  className="live-link"
+                  variant="filled"
+                  disabled={!canStart}
                   onClick={() => {
-                    if (!live) show("setup");
-                    else {
-                      setSamples(false);
-                      setSpeaking(true);
-                    }
+                    setEvaluationId(crypto.randomUUID());
+                    setSpeaking(true);
                   }}
                 >
-                  <Mic size={17} />
-                  {live ? d("Back to voice") : d("Enable live voice")}
+                  <Mic size={17} /> {d("Start")} · 1 LoopCredit
+                </Button>
+                <Button onClick={() => setSamples(true)}>
+                  {d("Skip to free samples")} <ArrowRight size={17} />
                 </Button>
               </div>
             ) : (
               <Recorder
-                key={language}
+                key={evaluationId}
+                evaluationId={evaluationId}
                 language={language}
                 onAnswer={(text, value) => finish({ ...value, text })}
                 onActive={() => setSpeaking(false)}
                 onExamples={() => {
+                  leaveEvaluation();
                   setSamples(true);
-                  setSpeaking(false);
                 }}
               />
             )}
@@ -341,7 +360,7 @@ export function Practice({
         <div className="dialog-inner">
           <div className="flex justify-between items-center gap-3">
             <h2 id="guide-title">
-              {help === "help" ? d("How it works") : d("Enable live voice")}
+              {d("How it works")}
             </h2>
             <Button
               variant="icon"
@@ -351,28 +370,15 @@ export function Practice({
               <X />
             </Button>
           </div>
-          {help === "help" ? (
-            <>
-              <ol>
-                <li>{d("Read the ticket and answer Parthi’s question.")}</li>
-                <li>{d("Pick a sample, speak or type. Check your words before sending.")}</li>
-                <li>{d("At 6:01 PM, hear what Parthi understood and try again.")}</li>
-              </ol>
-              <p>{d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}</p>
-              <Button variant="filled" onClick={() => modal.current?.close()}>
-                {d("Got it")}
-              </Button>
-            </>
-          ) : (
-            <>
-              <p>{d("Save SARVAM_API_KEY in the project’s private .env.local file and restart the server.")}</p>
-              <p>{d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}</p>
-              {notice && <p role="status">{d("No key detected yet. Save the file and restart the local server, then check again.")}</p>}
-              <Button variant="filled" onClick={recheck} disabled={checking}>
-                {checking ? d("Checking…") : d("Check connection settings")}
-              </Button>
-            </>
-          )}
+          <ol>
+            <li>{d("Read the ticket and answer Aditi’s question.")}</li>
+            <li>{d("Pick a sample, speak or type. Check your words before sending.")}</li>
+            <li>{d("At 6:01 PM, hear what Aditi understood and try again.")}</li>
+          </ol>
+          <p>{d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}</p>
+          <Button variant="filled" onClick={() => modal.current?.close()}>
+            {d("Got it")}
+          </Button>
         </div>
       </dialog>
     </MotionConfig>

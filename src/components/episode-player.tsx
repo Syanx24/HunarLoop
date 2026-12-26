@@ -5,7 +5,6 @@ import {
   ChevronDown,
   Headphones,
   Languages,
-  LoaderCircle,
   Mic,
   Pause,
   Play,
@@ -13,6 +12,7 @@ import {
   SkipBack,
   SkipForward,
 } from "lucide-react";
+import { LoopMark } from "./loop-mark";
 import {
   spokenLanguages,
   type SpokenLanguage,
@@ -21,8 +21,9 @@ import {
 import { salesLesson } from "@/lib/sales";
 import { skillById, localizedLanguageName } from "./skills";
 import { useLocale } from "./locale";
-import { Companion } from "./companion";
+import { HostCharacter } from "./host-character";
 import { usePodcast } from "./use-podcast";
+import { walletCopy } from "@/lib/wallet-copy";
 import styles from "./episode-player.module.css";
 
 type Props = {
@@ -31,6 +32,7 @@ type Props = {
   busy: boolean;
   error: string;
   onPractice: () => void;
+  onSkip: () => void;
 };
 
 function time(seconds: number) {
@@ -46,16 +48,19 @@ export function EpisodePlayer(props: Props) {
   const { locale } = useLocale();
   const preference = "hunarloop.podcast." + skill + "." + language + "." + locale;
   const [spoken, setSpoken] = useState<SpokenLanguage>(() => {
-    const initial = skill === "sales" ? spokenLanguages.find((l) => l === language) ?? locale : locale;
+    if (skill === "communication") return "en";
+    // A previous audio override must not silently change a saved Sales path.
+    if (skill === "sales") return locale;
     try {
       const saved = sessionStorage.getItem(preference);
-      return spokenLanguages.find((l) => l === saved) ?? initial;
+      return spokenLanguages.find((l) => l === saved) ?? locale;
     } catch {
-      return initial;
+      return locale;
     }
   });
   function change(next: SpokenLanguage) {
     setSpoken(next);
+    if (skill === "sales") return;
     try {
       sessionStorage.setItem(preference, next);
     } catch {
@@ -73,6 +78,7 @@ function Conversation({
   busy,
   error,
   onPractice,
+  onSkip,
   spoken,
   change,
 }: Props & {
@@ -107,7 +113,9 @@ function Conversation({
   } = usePodcast({ skill, language, lesson, spoken });
   const offline = track?.source === "offline";
   const textOnly = !!details && !details.available && !track;
-  const retry = details?.available && (failed || offline);
+  const generate = details?.available && !details.cached && track?.source !== "bulbul";
+  const retry = details?.cached && (failed || offline);
+  const copy = walletCopy[locale];
   const mode = !details
     ? "Checking audio…"
     : loading
@@ -129,21 +137,23 @@ function Conversation({
               <Headphones size={18} aria-hidden />
               {t("Lesson")} {lesson + 1} · {t("Podcast")}
             </div>
-            <label className={styles.languages}>
-              <Languages size={16} aria-hidden />
-              <select
-                value={spoken}
-                aria-label={t("Podcast language")}
-                onChange={(e) => change(e.target.value as SpokenLanguage)}
-              >
-                {spokenLanguages.map((id) => (
-                  <option key={id} value={id}>
-                    {localizedLanguageName(id, locale)}
-                  </option>
-                ))}
-              </select>
-              <ChevronDown size={15} aria-hidden />
-            </label>
+            {skill !== "communication" && (
+              <label className={styles.languages}>
+                <Languages size={16} aria-hidden />
+                <select
+                  value={spoken}
+                  aria-label={t("Podcast language")}
+                  onChange={(e) => change(e.target.value as SpokenLanguage)}
+                >
+                  {spokenLanguages.map((id) => (
+                    <option key={id} value={id}>
+                      {localizedLanguageName(id, locale)}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown size={15} aria-hidden />
+              </label>
+            )}
           </div>
           <h1 lang={sale?.lang}>{sale?.title ?? course.lessons[lesson][0]}</h1>
           <p>
@@ -151,15 +161,11 @@ function Conversation({
             {skill === "sales" && language !== spoken ? " " + t("Practice") : ""}
           </p>
           <div className={styles.studio} aria-hidden>
-            <div data-speaking={playing && active % 2 === 0}>
-              <Companion shape="white" pose="guide" />
-            </div>
+            <HostCharacter name="Parthi" audio={audio} speaking={playing && active % 2 === 0} listening={playing} />
             <span>
               <Mic size={40} strokeWidth={2.4} />
             </span>
-            <div data-speaking={playing && active % 2 === 1}>
-              <Companion shape="green" pose="guide" />
-            </div>
+            <HostCharacter name="Sayan" audio={audio} speaking={playing && active % 2 === 1} listening={playing} />
           </div>
         </div>
         <div className={styles.controls}>
@@ -170,15 +176,22 @@ function Conversation({
           <div aria-live="polite" className={styles.mode}>
             {mode === "Sarvam Bulbul" ? mode : t(mode)}
           </div>
+          {generate && !loading && (
+            <button className={styles.link} onClick={() => void play(undefined, true)}>
+              {copy.generate} · 0 LoopCredits
+            </button>
+          )}
           <audio ref={audio} preload="metadata" {...events} />
           {textOnly ? (
             <p role="status">
               {lines.length
-                ? (locale === "en" ? "Read the conversation or switch to the English recording." : t("Transcript only"))
+                ? (locale === "en" && spoken !== "en" ? "Read the conversation or switch to the English recording." : t("Transcript only"))
                 : t("Transcript unavailable.")}
-              <button className={styles.link} onClick={() => change("en")}>
-                {t("Switch to English")}
-              </button>
+              {spoken !== "en" && (
+                <button className={styles.link} onClick={() => change("en")}>
+                  {t("Switch to English")}
+                </button>
+              )}
             </p>
           ) : (
             <>
@@ -234,7 +247,7 @@ function Conversation({
                   }
                 >
                   {loading ? (
-                    <LoaderCircle className={styles.spin} size={27} />
+                    <LoopMark loading width={34} />
                   ) : playing ? (
                     <Pause size={26} fill="currentColor" />
                   ) : (
@@ -315,6 +328,9 @@ function Conversation({
             {error}
           </p>
         )}
+        <button className={styles.link} data-skip-podcast onClick={onSkip} disabled={busy || loading}>
+          {copy.skip}
+        </button>
         <button
           className="pill"
           onClick={onPractice}

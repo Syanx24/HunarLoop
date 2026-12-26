@@ -38,11 +38,12 @@ function localAudio({ skill, spoken, lesson }: Selection): Track | null {
 async function fetchVoice(
   selection: Selection,
   signal: AbortSignal,
+  generate: boolean,
 ): Promise<Track> {
   const res = await fetch(endpoint, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(selection),
+    body: JSON.stringify({...selection, generate}),
     signal: AbortSignal.any([signal, AbortSignal.timeout(28_000)]),
     cache: "no-store",
   });
@@ -138,7 +139,7 @@ export function usePodcast(selection: Selection) {
       }
       if (ctrl.signal.aborted) return;
       setDetails(info);
-      if (!info.available) {
+      if (!info.cached) {
         const offline = localAudio(selection);
         if (offline && player) {
           player.src = offline.url;
@@ -175,11 +176,11 @@ export function usePodcast(selection: Selection) {
     if (!player || !signal || signal.aborted || !details || loading) return;
     let source = track;
     setNeedsTap(false);
-    if ((!source && details.available) || retry) {
+    if ((!source && details.cached) || retry) {
       player.pause();
       setLoading(true);
       try {
-        source = await fetchVoice(selection, signal);
+        source = await fetchVoice(selection, signal, retry && !details.cached);
         if (signal.aborted) {
           URL.revokeObjectURL(source.url);
           return;
@@ -231,7 +232,7 @@ export function usePodcast(selection: Selection) {
     } else setFailed(true);
     setPlaying(false);
   }
-  const canPlay = !!(details?.available || track) && !loading;
+  const canPlay = !!(details?.cached || track) && !loading;
   return {
     audio,
     details,

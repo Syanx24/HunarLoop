@@ -53,9 +53,13 @@ export async function POST(request: NextRequest) {
         httpOnly: true,
         secure: request.nextUrl.protocol === "https:",
         sameSite: "strict",
-        path: "/api/account",
+        path: "/api",
         maxAge: token ? sessionSeconds : 0,
       });
+      // Retire cookies issued before the shared practice endpoints required login.
+      if (request.cookies.has(cookieName)) {
+        response.headers.append("Set-Cookie", cookieName + "=; Path=/api/account; Max-Age=0; HttpOnly; SameSite=Strict");
+      }
     }
     return response;
   } catch (reason) {

@@ -16,7 +16,7 @@ type Action =
       skill: Skill;
       language: Profile["language"];
       step: number;
-      result: "pass" | "miss";
+      result: "pass" | "miss" | "skip";
       score?: number;
     }
   | { action: "login"; email: string; password: string }

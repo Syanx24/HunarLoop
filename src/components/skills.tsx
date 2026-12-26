@@ -99,15 +99,15 @@ export const skills = [
       ["Close the sale", "Confirm the details and agree on the next step."],
       [
         "Follow up with permission",
-        "Parthi has started using Pro. Agree on one useful check-in that fits her schedule.",
+        "Aditi has started using Pro. Agree on one useful check-in that fits her schedule.",
       ],
       [
         "Recommend an upgrade honestly",
-        "Back on Basic after the busy season, Parthi expects a festival rush. Check whether she needs Pro.",
+        "Back on Basic after the busy season, Aditi expects a festival rush. Check whether she needs Pro.",
       ],
       [
         "Retain a customer",
-        "Parthi is considering cancellation. Learn why and offer a solution she can accept or decline.",
+        "Aditi is considering cancellation. Learn why and offer a solution she can accept or decline.",
       ],
     ],
   },

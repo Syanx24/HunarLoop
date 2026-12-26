@@ -22,7 +22,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it.each(Object.values(directCalls))("opens a private $skill call without generating any audio", async (path) => {
+it.each(Object.values(directCalls))("opens a guided $skill guest session and rejects metered calls without login", async (path) => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const provider = vi.fn();
   vi.stubGlobal("fetch", provider);
@@ -36,7 +36,8 @@ it.each(Object.values(directCalls))("opens a private $skill call without generat
   expect(session).toMatch(/HttpOnly/i);
   expect(session).toMatch(/SameSite=strict/i);
   const state = await first.json();
-  expect(state.live).toBe(true);
+  expect(state.live).toBe(false);
+  expect((await post({ ...start, live:true, requestId:crypto.randomUUID() })).status).toBe(401);
   const request = { ...path, kind: "reply", turn: 0, id: state.id, text: state.samples[0], sample: true };
   expect((await post(request)).status).toBe(410);
   expect((await post(request, second.headers.get("set-cookie")!.split(";")[0])).status).toBe(410);

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { translate } from "../src/lib/interface-copy";
 import { mini } from "./activity-flow";
 import { expect, test, type Page, type TestInfo } from "@playwright/test";
 
@@ -8,7 +9,8 @@ async function capture(page: Page, info: TestInfo, name: string) {
     await Promise.all(
       document
         .getAnimations()
-        .filter((a) => a.playState === "running")
+        // The podcast hosts loop while idle. Wait only for finite transitions.
+        .filter((a) => a.playState === "running" && Number.isFinite(a.effect?.getComputedTiming().endTime))
         .map((a) => a.finished.catch(() => {})),
     );
   });
@@ -18,6 +20,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   await page.screenshot({
     path: info.outputPath(name + ".png"),
     fullPage: true,
+    animations: "disabled",
   });
 }
 for (const width of [360, 768, 1366]) {
@@ -29,6 +32,14 @@ for (const width of [360, 768, 1366]) {
     );
     await expect(page.locator(".hero-art")).toHaveJSProperty("complete", true);
     await capture(page, info, "landing");
+    const copy = (await page.locator(".hero-copy").boundingBox())!;
+    const art = (await page.locator(".hero-art").boundingBox())!;
+    if (width > 700) {
+      expect(art.x).toBeGreaterThanOrEqual(copy.x + copy.width - 1);
+      expect(art.y).toBeLessThan(copy.y + copy.height);
+    } else {
+      expect(art.y).toBeGreaterThanOrEqual(copy.y + copy.height - 1);
+    }
     await page.getByText("Can I switch skills later?").click();
     await expect(
       page.getByText(/Each skill and language has its own progress/),
@@ -90,6 +101,25 @@ test("Start learning waits for the learner to confirm a skill", async ({
   });
 });
 
+test("Communication sign-up skips language selection", async ({ page }) => {
+  await page.goto("/signup?skill=communication");
+  await page.getByLabel("Your name").fill("Ria");
+  await page.getByLabel("Email address").fill(randomUUID() + "@example.test");
+  await page.getByLabel("Password", { exact: true }).fill("Sample account only");
+  const next = page.getByRole("button", { name: "Continue" });
+  await next.click();
+  await page.getByText("I’m a student").click();
+  await next.click();
+  await page.getByText("Explore a new skill").click();
+  await next.click();
+  await expect(page.getByRole("radio", {name:"Communication skills"})).toBeChecked();
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.locator(".path-title span")).toHaveText("English");
+  await expect(page.locator(".path-title button, [data-app-language]")).toHaveCount(0);
+  expect((await (await page.request.get("/api/account")).json()).profile)
+    .toMatchObject({ skill: "communication", language: "en" });
+});
+
 test("mobile sign-up, step history, sign-in, saved settings and changing skills", async ({
   page,
 }, info) => {
@@ -142,14 +172,14 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   await button("Create account").click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Hi, Ria!");
   await capture(page, info, "path");
-  await button("Start lesson").click();
-  await mini(page, 0);
-  await mini(page, 1, [1]);
+  await button(translate("hinglish", "Start lesson")).click();
+  await mini(page, 0, [], "hinglish");
+  await mini(page, 1, [1], "hinglish");
   await capture(page, info, "podcast");
-  await button("Start practice").click();
+  await button(translate("hinglish", "Start practice")).click();
   await expect(page.locator('[data-sales-lesson="0"]')).toBeVisible();
-  await button("My path").click();
-  await button("Log out").click();
+  await button(translate("hinglish", "My path")).click();
+  await button(translate("hinglish", "Log out")).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto("/learn");
   await expect(page).toHaveURL(/\/login$/);
@@ -161,27 +191,21 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   );
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button("Log in").click();
-  await expect(button("Continue learning")).toBeVisible();
-  await expect(page.locator(".path-title").getByText("Hinglish")).toBeVisible();
+  await expect(button(translate("hinglish", "Continue learning"))).toBeVisible();
+  await expect(page.locator(".path-title button")).toHaveText("Hinglish");
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
-  await button("Change skill").click();
+  await button(translate("hinglish", "Change skill")).click();
   await choose("Communication skills");
-  await button("Continue").click();
-  await expect(radio("English")).toBeChecked();
-  await expect(
-    page.getByRole("group", { name: "Practice language" }).getByRole("radio"),
-  ).toHaveCount(1);
-  await button("Save changes").click();
-  await button("Practice settings").click();
-  await choose("English");
-  await expect(page.getByText(/daily goal|\d+ min/i)).toHaveCount(0);
-  await button("Save changes").click();
+  await button(translate("hinglish", "Save changes")).click();
+  await expect(page.locator(".path-title")).toContainText("Communication skills");
+  await expect(page.locator(".path-title button, [data-app-language]")).toHaveCount(0);
   await expect(button("Start lesson")).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Give a clear update" }),
   ).toBeVisible();
-  await expect(page.locator(".path-title").getByText("English")).toBeVisible();
+  await expect(page.locator(".path-title span")).toHaveText("English");
+  await expect(page.locator(".path-title button")).toHaveCount(0);
   await page.getByRole("link", { name: "HunarLoop home" }).click();
   await expect(
     page.getByRole("link", { name: "My path", exact: true }).first(),

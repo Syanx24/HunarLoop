@@ -36,9 +36,9 @@
 }
 .site-bar nav a:hover,
 .access > a:not(.pill):hover,
-.nav-link:hover,
+.nav-link:where(:not(.back-link)):hover,
 .demo-link:hover,
-.journey footer a:hover {
+.journey footer a:not(.logo):hover {
   color: var(--pine);
 }
 .logo {
@@ -172,6 +172,11 @@
 .demo-link {
   font-size: 17px;
   font-weight: 600;
+}
+.hero-visual {
+  grid-area: 1 / 2;
+  width: 100%;
+  min-width: 0;
 }
 .hero-art {
   grid-column: 2;
@@ -394,14 +399,35 @@
 .flow-shell[data-step="4"] .flow-band strong {
   color: var(--ivory);
 }
+.round-back,
+.back-link {
+  transition: none;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
 .round-back {
-  background: #ffffec84;
+  --back-pressed: color-mix(in srgb, var(--ivory) 80%, var(--pine));
+  background: var(--ivory);
   width: 42px;
   height: 42px;
   color: var(--ink);
 }
-.round-back:hover {
-  background: var(--ivory);
+.back-link {
+  color: var(--muted);
+}
+.round-back:is(:active, [data-pressed]) {
+  background: var(--back-pressed);
+}
+.back-link:is(:active, [data-pressed]) {
+  color: var(--ink);
+}
+@media (hover: hover) {
+  .round-back:not(:disabled):hover {
+    background: var(--back-pressed);
+  }
+  .back-link:enabled:hover {
+    color: var(--ink);
+  }
 }
 .step-track {
   gap: 7px;
@@ -421,17 +447,6 @@
   padding: 32px 36px 34px;
   border-radius: 36px;
   position: relative;
-}
-.sheet::before {
-  content: "";
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  left: calc(50% - 10px);
-  top: -9px;
-  border-radius: 50%;
-  background: var(--ivory);
-  box-shadow: 0 0 0 5px var(--ivory);
 }
 .step-in h1,
 .path-intro h1 {
@@ -605,11 +620,16 @@ label:has(:checked) .picked {
   color: var(--ivory);
   background: var(--pine);
 }
+.schedule-display {
+  margin-top: 22px;
+}
+.schedule-display .compact-picks > div,
 .schedule-sales .compact-picks:first-child > div,
 .schedule-dsa .compact-picks:first-child > div {
   grid-auto-flow: row;
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
+.schedule-display .compact-picks label,
 .schedule-sales .compact-picks:first-child label {
   min-height: 42px;
   flex-wrap: wrap;
@@ -617,6 +637,7 @@ label:has(:checked) .picked {
   padding: 8px 6px;
   font-size: 16px;
 }
+.schedule-display small,
 .schedule-sales small {
   font-size: 13px;
   font-weight: 500;
@@ -925,6 +946,7 @@ label:has(:checked) .picked {
   }
   .hero-art {
     width: min(92%, 395px);
+    margin-inline: auto;
     padding: 0;
     transform: translate(3%, 3%);
   }
@@ -1179,6 +1201,16 @@ label:has(:checked) .picked {
     background: var(--ivory);
   }
 }
+@media (min-width: 791px) {
+  .journey:has(.path-main) {
+    display: grid;
+    grid-template-rows: auto minmax(0, 1fr);
+    height: 100dvh;
+  }
+  .journey:has(.path-main) .site-bar {
+    min-height: clamp(54px, 20dvh - 62px, 88px);
+  }
+}
 .site-bar > .display-language {
   margin-inline-start: auto;
 }
@@ -1195,7 +1227,7 @@ html:not([lang="en"]) :is(p, h1, h2, h3, button, label, strong) {
     font-size: 13px;
     gap: 4px;
   }
-  .display-language > svg:last-of-type { display: none; }
+  label.display-language > svg:last-of-type { display: none; }
   .site-bar:has(> .display-language) { flex-wrap: wrap; padding-block: 10px; }
   .site-bar:has(> .display-language) .nav-link { font-size: 13px; }
   .site-bar:has(> .display-language) .logo { font-size: 21px; }

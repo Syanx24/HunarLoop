@@ -60,6 +60,42 @@ it("unlocks one activity at a time and awards badges, reviews, XP and IST streak
   expect(profile().journey?.streak).toBe(0);
 });
 
+it("keeps skips replayable and never grants XP, scores or a badge for skipping", async () => {
+  using data = mkdtempDisposableSync(join(tmpdir(), "hunarloop-skip-"));
+  vi.stubEnv("HUNARLOOP_DATA_DIR", data.path);
+  const track = {skill:"communication", language:"en"};
+  const {token} = await changeAccount({
+    action:"signup", name:"Demo", email:"skip@example.test", role:"graduate",
+    goal:"job", password:"test-only", ...track,
+  });
+  const mark = (step: number, result = "pass", score?: number) =>
+    changeAccount({action:"activity", step, result, score, ...track}, token!);
+  const progress = () => currentProfile(token!)!.journey;
+  await expect(mark(0,"skip")).rejects.toMatchObject({status:422});
+  await mark(0);
+  await mark(1);
+  await mark(2,"skip");
+  await mark(2,"skip");
+  expect(progress()).toMatchObject({cursor:3,xp:20,skipped:[2]});
+  for(let i=3;i<7;i++) await mark(i);
+  await expect(mark(7,"skip",90)).rejects.toMatchObject({status:422});
+  await mark(7,"skip");
+  expect(progress()).toMatchObject({cursor:8,xp:60,skipped:[2,7],scores:{}});
+  await mark(7,"miss",30);
+  expect(progress()?.xp).toBe(60);
+  await mark(7,"pass",80);
+  expect(progress()).toMatchObject({cursor:8,xp:70,skipped:[2],scores:{7:80}});
+  await mark(2);
+  await mark(2);
+  expect(progress()?.xp).toBe(110);
+  expect(progress()?.skipped).toBeUndefined();
+  for(let i=8;i<23;i++) await mark(i);
+  await mark(23,"skip");
+  expect(progress()).toMatchObject({cursor:24,xp:290,skipped:[23]});
+  await mark(23);
+  expect(progress()?.xp).toBe(330);
+});
+
 it("resumes a previously unlocked challenge without losing prior lessons", async () => {
   using data = mkdtempDisposableSync(join(tmpdir(), "hunarloop-resume-"));
   vi.stubEnv("HUNARLOOP_DATA_DIR", data.path);

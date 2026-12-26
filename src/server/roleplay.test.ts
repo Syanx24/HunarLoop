@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { mkdtempDisposableSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -6,11 +7,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { spokenLanguages, type Profile } from "@/lib/profile";
 import type { RolePath, RoleState } from "@/lib/roleplay";
 import { POST } from "@/app/api/account/roleplay/route";
+import { POST as directPost } from "@/app/api/practice/roleplay/route";
 import { currentProfile } from "./local-accounts";
+import { configureCredits, creditReport, wallet } from "./credits";
 import { startRole, findRole, reply } from "./roleplay";
 
 vi.mock("server-only", () => ({}));
-vi.mock("./local-accounts", () => ({ currentProfile: vi.fn() }));
+vi.mock("./local-accounts", () => ({ currentProfile: vi.fn(), creditAccounts: () => ["learner"] }));
 
 const provider = vi.fn<typeof fetch>();
 const account: Profile = {
@@ -43,10 +46,18 @@ function post(input: object, cookie = "A") {
   );
 }
 
+function charge() {
+  return { userId: "learner", requestId: randomUUID() };
+}
+
 beforeEach(() => {
+  const temp = mkdtempDisposableSync(join(tmpdir(), "hunarloop-role-"));
+  vi.stubEnv("HUNARLOOP_DATA_DIR", temp.path);
+  configureCredits(true, 100);
   vi.stubEnv("SARVAM_API_KEY", "");
   vi.stubGlobal("fetch", provider);
   vi.mocked(currentProfile).mockReturnValue(account);
+  return () => temp.remove();
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -64,12 +75,12 @@ it("provides six complete three-turn conversations per path, no paid calls for s
         const path = { skill, language, lesson };
         let state = startRole("A", path);
         const s = findRole("A", path, state.id);
-        expect(state.live).toBe(true);
-        expect(state.partner).toBe([2, 3].includes(lesson) ? "Sayan" : "Parthi");
-        if (skill === "sales" && state.partner === "Sayan") {
+        expect(state.live).toBe(false);
+        expect(state.partner).toBe([2, 3].includes(lesson) ? "Arjun" : "Aditi");
+        if (skill === "sales" && state.partner === "Arjun") {
           expect(state.goal).toContain({
-            en: "Sayan", hinglish: "सायन", hi: "सायन", bn: "সায়ন", ta: "சாயன",
-            te: "సాయన్", mr: "सायन", gu: "સાયન", kn: "ಸಾಯನ್", ml: "സായ",
+            en: "Arjun", hinglish: "अर्जुन", hi: "अर्जुन", bn: "অর্জুন", ta: "அர்ஜுன",
+            te: "అర్జున్", mr: "अर्जुन", gu: "અર્જુન", kn: "ಅರ್ಜುನ್", ml: "അർജു",
           }[language]);
         }
         for (let turn = 0; turn < 3; turn++) {
@@ -130,7 +141,7 @@ it("protects unlocked lessons, sessions, turn order and fixed prompt content", a
 it("includes prior turns in the model request and discards invented evidence", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const path = { ...base, skill: "communication", language: "en" } as const;
-  const initial = startRole("A", path);
+  const initial = startRole("A", path, charge());
   const session = findRole("A", path, initial.id);
   const answer = "I'm a student applying for the support role.";
   provider.mockImplementation(async (_url, init) => {
@@ -150,6 +161,8 @@ it("includes prior turns in the model request and discards invented evidence", a
   expect(provider).toHaveBeenCalledTimes(1);
   const next = await reply(session, 1, "No idea.");
   expect(next.live).toBe(false);
+  expect(wallet("learner").balance).toBe(6);
+  expect(creditReport(["learner"]).spentToday).toBeGreaterThan(0);
   expect(next.mood).toBe("skeptical");
   const sent = JSON.parse(String(provider.mock.calls[1][1]?.body));
   expect(JSON.parse(sent.messages[1].content).transcript[0].answer).toBe(answer);
@@ -159,8 +172,8 @@ it("includes prior turns in the model request and discards invented evidence", a
 it("keeps the learner's project facts separate from examples and coaches on the last turn", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const path = { skill: "communication", language: "en", lesson: 1 } as const;
-  const initial = startRole("guest", path);
-  const session = findRole("guest", path, initial.id);
+  const initial = startRole("A", path, charge());
+  const session = findRole("A", path, initial.id);
   const responses = [
     "We built a booking app because students kept losing study rooms.",
     "I spoke to six students and designed a calendar that flagged double bookings.",
@@ -187,6 +200,10 @@ it("keeps the learner's project facts separate from examples and coaches on the 
     expect(state.turns.at(-1)?.prompt).not.toContain("instead of five");
   }
   expect(provider).toHaveBeenCalledTimes(3);
+  expect(wallet("learner")).toMatchObject({ balance: 3, consumed: 3 });
+  expect(await reply(session, 2, responses[2])).toEqual(state);
+  expect(provider).toHaveBeenCalledTimes(3);
+  expect(wallet("learner").balance).toBe(3);
   expect(state.report).toMatchObject({ liveTurns: 3, coaching: coach });
   expect(state.report?.improved).toContain("[metric]");
   expect(JSON.stringify(state.report)).not.toMatch(/five students|library study slots/i);
@@ -195,7 +212,7 @@ it("keeps the learner's project facts separate from examples and coaches on the 
 it("answers a Bengali discovery question directly, even when the model misreads a paraphrase", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const path = { ...base, lesson: 1 };
-  const session = findRole("guest", path, startRole("guest", path).id);
+  const session = findRole("A", path, startRole("A", path, charge()).id);
   provider.mockImplementation(async (_, init) => {
     const input = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
     const content = JSON.stringify({
@@ -217,6 +234,78 @@ it("answers a Bengali discovery question directly, even when the model misreads 
   expect(last.report?.score).toBe(100);
 });
 
+it("requires explicit consent and returns an abandoned hold while retaining the provider estimate", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  const start = { kind: "start", live: true, requestId: randomUUID() };
+  expect((await post({ ...start, requestId: undefined })).status).toBe(400);
+  expect((await post({ ...start, amount: 0 })).status).toBe(400);
+  const [first, retry] = await Promise.all([post(start), post(start)]);
+  const state = await first.json();
+  expect(state.live).toBe(true);
+  expect(await retry.json()).toEqual(state);
+  expect(wallet("learner").balance).toBe(3);
+  expect(provider).not.toHaveBeenCalled();
+  provider.mockResolvedValueOnce(Response.json({ audios: [wav(24_000).toString("base64")] }));
+  const replay = { kind: "voice", id: state.id, turn: 0 };
+  expect((await post(replay)).status).toBe(200);
+  expect((await post(replay)).status).toBe(200);
+  expect(provider).toHaveBeenCalledTimes(1);
+  expect((await post({ kind: "end", id: state.id })).status).toBe(200);
+  expect(wallet("learner").balance).toBe(6);
+  expect(creditReport(["learner"]).spentToday).toBeGreaterThan(0);
+  expect((await post(replay)).status).toBe(410);
+  expect((await post(start)).status).toBe(409);
+});
+
+it("free calls stay local with a configured key, even with crafted actions or a disabled live budget", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  const start = { kind: "start", live: true, requestId: randomUUID() };
+  const paid = await (await post(start)).json();
+  configureCredits(false, 100);
+  const stopped = await post({ kind: "reply", id: paid.id, turn: 0, text: "What is your budget?" });
+  expect(await stopped.json()).toMatchObject({ live: false });
+  expect(wallet("learner").balance).toBe(6);
+  expect((await post({ ...start, requestId: randomUUID() })).status).toBe(403);
+  configureCredits(true, 100);
+  const state = await (await post({ kind: "start", live: false })).json();
+  expect(state.live).toBe(false);
+  expect((await post({ kind: "voice", id: state.id, turn: 0 })).ok).toBe(false);
+  const response = await post({ kind: "reply", id: state.id, turn: 0, text: "A custom answer." });
+  expect(await response.json()).toMatchObject({ live: false });
+  expect(provider).not.toHaveBeenCalled();
+  expect(wallet("learner").balance).toBe(6);
+});
+
+it("only permits guided guest previews and requires a fresh signed-in direct call", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  function direct(input: object, cookie = "") {
+    const body = JSON.stringify({ ...base, lesson: 1, ...input });
+    return directPost(new NextRequest(origin + "/api/practice/roleplay", {
+      method: "POST", body, headers: {
+        host, origin, cookie, "content-type": "application/json",
+        "content-length": String(Buffer.byteLength(body)),
+      },
+    }));
+  }
+  const start = { kind: "start", live: true, requestId: randomUUID() };
+  expect((await direct(start)).status).toBe(401);
+  const guest = await direct({ kind: "start" });
+  const cookie = guest.headers.get("set-cookie")!.split(";")[0];
+  const state = await guest.json();
+  expect(state.live).toBe(false);
+  expect((await direct({ kind: "reply", id: state.id, turn: 0, text: "custom" }, cookie)).status).toBe(403);
+  expect((await direct({ kind: "voice", id: state.id, turn: 0 }, cookie)).ok).toBe(false);
+  const signedIn = "hunarloop_session=A";
+  const signed = await direct(start, signedIn);
+  expect(signed.ok).toBe(true);
+  const id = (await signed.json()).id;
+  expect(wallet("learner").balance).toBe(3);
+  expect((await direct({ kind: "end", id }, cookie)).status).toBe(410);
+  expect((await direct({ kind: "end", id }, signedIn)).status).toBe(200);
+  expect(wallet("learner").balance).toBe(6);
+  expect(provider).not.toHaveBeenCalled();
+});
+
 function wav(rate: number) {
   const b = Buffer.alloc(44 + 12000);
   b.write("RIFF");
@@ -236,14 +325,12 @@ function wav(rate: number) {
 }
 
 it("shares only authored voice prompts and accepts valid short microphone audio", async () => {
-  using temp = mkdtempDisposableSync(join(tmpdir(), "hunarloop-role-"));
-  vi.stubEnv("HUNARLOOP_DATA_DIR", temp.path);
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   provider.mockResolvedValueOnce(Response.json({ audios: [wav(24_000).toString("base64")] }));
   provider.mockResolvedValueOnce(Response.json({ transcript: "কত অর্ডার আসবে?" }));
   let id = "";
   for (const cookie of ["A", "B"]) {
-    id = (await (await post({ kind: "start" }, cookie)).json()).id;
+    id = (await (await post({ kind: "start", live: true, requestId: randomUUID() }, cookie)).json()).id;
     const response = await post({ kind: "voice", id, turn: 0 }, cookie);
     expect(response.headers.get("content-type")).toBe("audio/wav");
     expect(response.status).toBe(200);

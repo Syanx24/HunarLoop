@@ -1,4 +1,8 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+import { creditUser } from "@/server/credit-user";
+import { beginDebit, finishDebit, requireDebit, reverseDebit } from "@/server/credits";
+import { withSpend } from "@/server/meter";
 import { POST } from "./route";
 import { assess, transcribe, synthesize } from "@/server/sarvam";
 import { validRecording } from "@/server/audio";
@@ -6,6 +10,19 @@ import { fixedPromptAudio } from "@/server/podcast";
 import { spokenLanguages } from "@/lib/profile";
 import { question } from "@/lib/scenario";
 import { customerVoice } from "@/server/voices";
+
+vi.mock("@/server/credit-user", () => ({ creditUser: vi.fn(() => "learner-1") }));
+vi.mock("@/server/credits", () => ({
+  CreditError: class extends Error {},
+  beginDebit: vi.fn(),
+  requireDebit: vi.fn(),
+  finishDebit: vi.fn(),
+  reverseDebit: vi.fn(),
+}));
+vi.mock("@/server/meter", () => ({
+  withSpend: vi.fn((_context: unknown, callback: () => Promise<unknown>) => callback()),
+}));
+afterEach(() => { vi.clearAllMocks(); });
 
 vi.mock("@/server/podcast", () => ({
   fixedPromptAudio: vi.fn(async () => Buffer.from("mock WAV")),
@@ -26,12 +43,13 @@ const origin = "http://" + host;
 
 async function send(input: object, id: string = crypto.randomUUID()) {
   const form = input instanceof FormData;
-  const req = new Request(origin + "/api/practice", {
+  const req = new NextRequest(origin + "/api/practice", {
     method: "POST",
     headers: {
       host,
       origin,
       "Idempotency-Key": id,
+      "X-LoopCredit-Action": "evaluation",
       ...(form ? {} : { "Content-Type": "application/json" }),
     },
     body: form ? input : JSON.stringify(input),
@@ -59,7 +77,27 @@ function wav(samples: number) {
   bytes.writeUInt32LE(samples * 2, 40);
   return buffer;
 }
-describe("local voice probe", () => {
+describe("callback credit boundaries", () => {
+  it("keeps guest and unconsented requests out of paid paths", async () => {
+    const action = { kind: "answer", language: "en", text: "test" };
+    vi.mocked(creditUser).mockReturnValueOnce(null);
+    expect((await send(action)).status).toBe(401);
+    const noIntent = new NextRequest(origin + "/api/practice", {
+      method: "POST",
+      headers: { origin, host, "Idempotency-Key": crypto.randomUUID() },
+      body: JSON.stringify(action),
+    });
+    expect((await POST(noIntent)).status).toBe(400);
+    expect(beginDebit).not.toHaveBeenCalled();
+    expect(withSpend).not.toHaveBeenCalled();
+  });
+  it("fails closed on unavailable credit storage", async () => {
+    vi.mocked(beginDebit).mockImplementationOnce(() => { throw new Error("disk locked"); });
+    const res = await send({ kind: "answer", language: "en", text: "test" });
+    expect(res.status).toBe(503);
+    expect(withSpend).not.toHaveBeenCalled();
+    expect(assess).not.toHaveBeenCalled();
+  });
   it.each(spokenLanguages)("shares only the authored %s opening through the prompt cache", async (language) => {
     const audio = await send({ kind: "speech", speechId: "prompt", language });
     expect(audio.status).toBe(200);
@@ -68,7 +106,9 @@ describe("local voice probe", () => {
       text: question[language],
       language_code: (language === "hinglish" ? "hi" : language) + "-IN",
       speaker: customerVoice(language),
-    }), true);
+    }), false);
+    expect(beginDebit).not.toHaveBeenCalled();
+    expect(withSpend).not.toHaveBeenCalled();
   });
   it("verifies PCM and enforces the time limit", () => {
     expect(validRecording(wav(320000))).toBe(true);
@@ -89,8 +129,45 @@ describe("local voice probe", () => {
       new Blob([wav(16000)], { type: "audio/wav" }),
       "valid.wav",
     );
-    expect((await send(data)).status).toBe(200);
+    const id = crypto.randomUUID();
+    expect((await send(data, id)).status).toBe(200);
+    expect((await send(data, id)).status).toBe(200);
     expect(transcribe).toHaveBeenCalledOnce();
+    expect((await send({ kind: "answer", language: "en", text: "Test transcript" }, id)).status).toBe(200);
+    expect(beginDebit).toHaveBeenCalledExactlyOnceWith("learner-1", id, "evaluation");
+    expect(requireDebit).toHaveBeenCalledExactlyOnceWith("learner-1", id, "evaluation");
+    expect(finishDebit).toHaveBeenCalledExactlyOnceWith("learner-1", id);
+    expect(withSpend).toHaveBeenCalledTimes(2);
+  });
+  it("meters the first uncached prompt and releases the hold if cancelled", async () => {
+    const id = crypto.randomUUID();
+    vi.mocked(fixedPromptAudio).mockRejectedValueOnce(new Error("miss"));
+    expect((await send({ kind: "speech", speechId: "prompt", language: "en" }, id)).status).toBe(200);
+    expect(beginDebit).toHaveBeenCalledExactlyOnceWith("learner-1", id, "evaluation");
+    expect(withSpend).toHaveBeenCalledExactlyOnceWith(
+      { userId: "learner-1", feature: "evaluation", requestId: id }, expect.any(Function),
+    );
+    expect(fixedPromptAudio).toHaveBeenLastCalledWith(expect.anything(), true);
+    for (let i = 0; i < 2; i++)
+      expect((await send({ kind: "cancel", language: "en" }, id)).status).toBe(200);
+    expect(reverseDebit).toHaveBeenCalledExactlyOnceWith("learner-1", id);
+    expect((await send({ kind: "answer", language: "en", text: "test" }, id)).status).toBe(409);
+    expect(assess).not.toHaveBeenCalled();
+  });
+  it("releases the credit if cancellation races a pending transcript", async () => {
+    const id = crypto.randomUUID();
+    const data = new FormData();
+    data.set("language", "en");
+    data.set("file", new Blob([wav(16000)], { type: "audio/wav" }), "clip.wav");
+    let complete!: (value: string) => void;
+    vi.mocked(transcribe).mockImplementationOnce(() => new Promise<string>(resolve => { complete = resolve; }));
+    const pending = send(data, id);
+    await vi.waitFor(() => expect(transcribe).toHaveBeenCalledOnce(), { timeout: 5000 });
+    expect((await send({ kind: "cancel", language: "en" }, id)).status).toBe(200);
+    complete("Discard this transcript");
+    expect((await pending).status).toBe(409);
+    expect(reverseDebit).toHaveBeenCalledExactlyOnceWith("learner-1", id);
+    expect(finishDebit).not.toHaveBeenCalled();
   });
   it("deduplicates concurrent turns and voices only the stored reply", async () => {
     const key = crypto.randomUUID();
@@ -114,7 +191,15 @@ describe("local voice probe", () => {
       ).status,
     ).toBe(422);
     expect(synthesize).not.toHaveBeenCalled();
-    const audio = await send({ kind: "speech", speechId, language: "en" });
+    const speech = { kind: "speech", speechId, language: "en" };
+    vi.mocked(creditUser).mockReturnValueOnce("stranger");
+    expect((await send(speech, key)).status).toBe(404);
+    const audio = await send(speech, key);
+    expect((await send(speech, key)).status).toBe(200);
+    expect(synthesize).toHaveBeenCalledOnce();
+    expect(beginDebit).toHaveBeenCalledExactlyOnceWith("learner-1", key, "evaluation");
+    expect(finishDebit).toHaveBeenCalledExactlyOnceWith("learner-1", key);
+    expect(reverseDebit).not.toHaveBeenCalled();
     expect(audio.headers.get("content-type")).toBe("audio/mpeg");
     expect(synthesize).toHaveBeenCalledWith("Can I use R42?", "en");
   });
@@ -127,5 +212,7 @@ describe("local voice probe", () => {
     });
     expect(res.status).toBe(503);
     expect(await res.text()).not.toMatch(/private|verdict/);
+    expect(reverseDebit).toHaveBeenCalledOnce();
+    expect(finishDebit).not.toHaveBeenCalled();
   });
 });

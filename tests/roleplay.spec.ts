@@ -1,6 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { installSyntheticMic } from "./synthetic-mic";
+import { mockVoiceWallet } from "./voice-credit-fixture";
+import { translate } from "../src/lib/interface-copy";
+import { callText } from "../src/lib/roleplay-copy";
 
 type Path = { skill: "communication" | "sales"; language: "en" | "bn" };
 const sales: Path = { skill: "sales", language: "bn" };
@@ -26,17 +29,17 @@ async function setup(page: Page, path: Path) {
   });
 }
 
-async function openCall(page: Page, path: Path, milestone: number) {
+async function openCall(page: Page, path: Path, milestone: number, live = false) {
   const target = milestone * 8 + 7;
   for (let step = milestone * 8; step < target; step++)
     await account(page, { ...path, action: "activity", step, result: "pass" });
   await page.goto("/learn");
   await page.locator('[data-step-id="' + target + '"]').click();
-  await action(page, "Start call").click();
+  await page.locator(live ? "[data-role-live]" : "[data-role-guided]").click();
   await expect(page.locator("[data-roleplay]")).toHaveAttribute("data-roleplay", path.skill);
 }
 
-async function answerSamples(page: Page, good: boolean) {
+async function answerSamples(page: Page, path: Path, good: boolean) {
   const scene = page.locator("[data-roleplay]");
   for (let i = 1; i <= 3; i++) {
     await expect(scene.getByText(i + " / 3", { exact: true })).toBeVisible();
@@ -49,7 +52,7 @@ async function answerSamples(page: Page, good: boolean) {
     }
   }
   const report = page.locator("[data-role-report]");
-  await expect(report.getByRole("heading", { name: "Readiness Gap Report" })).toBeVisible();
+  await expect(report.getByRole("heading", { name: callText[path.language].report })).toBeVisible();
   await expect(report.locator("progress")).toHaveCount(6);
   await expect(report.locator("blockquote")).toHaveCount(6);
   return report;
@@ -60,6 +63,7 @@ test("offline Sales and Communication calls, retries, three milestones and saved
   await page.setViewportSize({ width: 375, height: 844 });
   await setup(page, sales);
   for (const path of [sales, communication]) {
+    const labels = callText[path.language];
     if (path === communication) {
       await account(page, { action: "update", ...path });
       await page.setViewportSize({ width: 1366, height: 850 });
@@ -67,18 +71,18 @@ test("offline Sales and Communication calls, retries, three milestones and saved
     for (let milestone = 0; milestone < 3; milestone++) {
       await openCall(page, path, milestone);
       const call = page.locator("[data-roleplay]");
-      await expect(call.getByText(milestone === 1 ? "Sayan" : "Parthi", { exact: true })).toBeVisible();
-      await expect(call.getByText("Guided practice")).toBeVisible();
+      await expect(call.getByText(milestone === 1 ? "Arjun" : "Aditi", { exact: true })).toBeVisible();
+      await expect(call.getByText(labels.offline)).toBeVisible();
       const heading = call.getByRole("heading", { level: 1 });
       if (path === sales) await expect(heading).toContainText(/[\u0980-\u09ff]/);
       if (!milestone) {
         await page.screenshot({ path: info.outputPath(path.skill + "-call.png"), fullPage: true });
-        const failed = await answerSamples(page, false);
+        const failed = await answerSamples(page, path, false);
         await expect(failed.locator("[data-pass]")).toHaveAttribute("data-pass", "false");
-        await expect(action(page, "Finish lesson")).toHaveCount(0);
-        await action(page, "Try again").click();
+        await expect(action(page, translate(path.language, "Finish lesson"))).toHaveCount(0);
+        await action(page, translate(path.language, "Try again")).click();
       }
-      const passed = await answerSamples(page, true);
+      const passed = await answerSamples(page, path, true);
       await expect(passed.locator("[data-pass]")).toHaveAttribute("data-pass", "true");
       const score = passed.locator('[data-pass] strong').filter({ hasText: /^100$/ });
       await expect(score).toBeVisible();
@@ -88,18 +92,57 @@ test("offline Sales and Communication calls, retries, three milestones and saved
         return range.getClientRects().length;
       })).toBe(1);
       if (!milestone) {
-        await expect(passed.getByText(/Previous score.*\(\+/)).toBeVisible();
+        await expect(passed.getByText(labels.previous).filter({ hasText: /\(\+/ })).toBeVisible();
         await page.screenshot({ path: info.outputPath(path.skill + "-report.png"), fullPage: true });
       }
       expect(await page.evaluate(() => document.documentElement.scrollWidth))
         .toBeLessThanOrEqual(page.viewportSize()!.width);
-      await action(page, "Finish lesson").click();
-      await expect(page.getByText(/Milestone reward/)).toBeVisible();
+      await action(page, translate(path.language, "Finish lesson")).click();
+      await expect(page.getByText(translate(path.language, "Milestone reward"))).toBeVisible();
       const { profile } = await (await page.request.get("/api/account")).json();
       expect(profile.journey.cursor).toBe((milestone + 1) * 8);
       expect(profile.journey.scores[milestone * 8 + 7]).toBe(100);
     }
   }
+});
+
+test("skipping a voice milestone advances immediately, stays replayable and never starts a call", async ({ page }) => {
+  test.setTimeout(90_000);
+  await setup(page, communication);
+  let calls = 0;
+  await page.route("**/api/**/roleplay", (route) => {
+    calls++;
+    return route.abort();
+  });
+  const progress = async () => (await (await page.request.get("/api/account")).json()).profile.journey;
+  const balance = async () => (await (await page.request.get("/api/account/credits")).json()).wallet.balance;
+  const credits = await balance();
+  for (let step = 0; step < 24; step++) {
+    if (step !== 7 && step !== 23) {
+      await account(page, { ...communication, action: "activity", step, result: "pass" });
+      continue;
+    }
+    const previous = await progress();
+    await page.goto("/learn");
+    const node = page.locator('[data-step-id="' + step + '"]');
+    await node.click();
+    await expect(page.locator("[data-role-live]")).toBeDisabled();
+    await expect(page.locator("[data-role-guided]")).toBeEnabled();
+    await page.locator("[data-role-skip]").click();
+    if (step === 7) await expect(page.locator('[data-activity="8"]')).toBeVisible();
+    else await expect(page.locator("[data-roadmap-scroll]")).toBeVisible();
+    await expect(page.locator(".victory-card, [data-role-report]")).toHaveCount(0);
+    const current = await progress();
+    expect(current.cursor).toBe(step + 1);
+    expect(current.skipped).toContain(step);
+    expect(current.scores).toEqual(previous.scores);
+    expect(current.xp).toBe(previous.xp);
+    expect(await balance()).toBe(credits);
+    await page.reload();
+    await node.click();
+    await expect(page.locator("[data-role-guided]")).toBeEnabled();
+  }
+  expect(calls).toBe(0);
 });
 
 function promptAudio() {
@@ -124,6 +167,7 @@ function promptAudio() {
 test("speaker replay, synthetic mic, editable transcription and a follow-up after voice failure", async ({ page }) => {
   test.setTimeout(70_000);
   await setup(page, communication);
+  await mockVoiceWallet(page);
   await installSyntheticMic(page);
 
   const first = "How would you handle a delay?";
@@ -154,12 +198,12 @@ test("speaker replay, synthetic mic, editable transcription and a follow-up afte
       turns.push({ prompt: second });
     }
     return route.fulfill({ json: {
-      id: "simulation", live: true, partner: "Parthi", mood: submitted ? "interested" : "neutral",
+      id: "simulation", live: true, partner: "Aditi", mood: submitted ? "interested" : "neutral",
       goal: "Give a clear update.", turns, samples: [],
     } });
   });
 
-  await openCall(page, communication, 0);
+  await openCall(page, communication, 0, true);
   const scene = page.locator("[data-roleplay]");
   await expect(scene).toHaveAttribute("data-stage", "speaking");
   await action(page, "Stop").click();

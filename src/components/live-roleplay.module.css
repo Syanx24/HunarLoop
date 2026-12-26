@@ -58,8 +58,8 @@
 }
 
 .face {
-  width: min(80%, 255px);
-  margin: 18px auto;
+  width: min(74%, 190px);
+  margin: 12px auto;
   position: relative;
   z-index: 0;
 }
@@ -68,7 +68,7 @@
   content: "";
   position: absolute;
   z-index: -1;
-  inset: 10% 8% -2% -3%;
+  inset: 8% -8% 4% -11%;
   border-radius: 55% 45% 39% 61% / 58% 63% 37% 42%;
   rotate: -18deg;
   background: #ffffea69;
@@ -94,6 +94,30 @@
 
 .partner p { font-weight: 650; }
 .conversation { display: grid; gap: 16px; }
+.offer {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+.offer button, .guided {
+  white-space: normal;
+  height: auto;
+  min-height: 48px;
+  line-height: 1.35;
+  padding: 12px 18px;
+  text-align: center;
+  text-wrap: balance;
+}
+.offer button svg { flex-shrink: 0; }
+.offer button:disabled { background: var(--ink); opacity: 0.58; }
+.offer a { color: var(--pine); text-decoration: underline; }
+.guided {
+  border-radius: 36px;
+  background: var(--mint);
+  color: var(--ink);
+  font-weight: 600;
+}
+.guided:hover { background: var(--oat); }
 .conversation h1, .summary h1 {
   font-weight: 700;
   font-size: clamp(29px, 3.2vw, 42px);
@@ -266,11 +290,9 @@
 .report .history { border: none; padding-block: 8px; }
 .report .actions { justify-content: flex-end; gap: 22px; }
 @media (prefers-reduced-motion: no-preference) {
-  .scene[data-stage="speaking"] .face svg { animation: nod 650ms alternate infinite ease-in-out; }
   .scene[data-stage="speaking"] .wave i { animation: beats 490ms alternate infinite; }
   .scene[data-stage="thinking"] .wave i { animation: beats 410ms alternate infinite; height: 18px !important; }
   .question, .criteria li, .summary { animation: appear 350ms cubic-bezier(.15,.78,.26,1.16); }
-  @keyframes nod { to { translate: 0 -5%; rotate: -3deg; } }
   @keyframes beats { from { scale: 1 .28; } to { scale: 1 1; } }
   @keyframes appear { from { opacity: 0; translate: 0 10px; } }
 }

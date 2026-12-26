@@ -1,16 +1,20 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import {
   ArrowRight, Check, Keyboard, Mic, MicOff, Phone, PhoneOff, RotateCcw, Send, Square, Volume2,
 } from "lucide-react";
+import { LoopMark } from "./loop-mark";
 import type { Profile, SpokenLanguage } from "@/lib/profile";
-import type { RolePath, RoleState } from "@/lib/roleplay";
+import { practicePartner, type RolePath, type RoleState } from "@/lib/roleplay";
 import { callText } from "@/lib/roleplay-copy";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
-import { Companion } from "./companion";
+import { HostCharacter } from "./host-character";
 import { useLocale } from "./locale";
 import { useRoleplay } from "./use-roleplay";
+import { useCredits } from "./use-credits";
+import { voiceCreditsCopy } from "@/lib/voice-credits-copy";
 import s from "./live-roleplay.module.css";
 
 type Props = {
@@ -21,6 +25,7 @@ type Props = {
   onPass?: (score: number) => void;
   onMistake?: (score?: number) => void;
   onComplete?: () => void;
+  onSkip?: () => void;
 };
 const pass = 60;
 const bars = [8, 14, 9, 24, 35, 17, 22, 12, 28, 40, 17, 24, 35, 42, 15, 23, 10, 28, 12, 8];
@@ -110,10 +115,13 @@ function Readiness({
 }
 
 export function LiveRoleplay({
-  profile, lesson, previousScore, onComplete, onPass, onMistake, direct = false,
+  profile, lesson, previousScore, onComplete, onPass, onMistake, onSkip, direct = false,
 }: Props) {
   const { t, locale } = useLocale();
   const c = callText[locale];
+  const labels = voiceCreditsCopy[locale];
+  const wallet = useCredits();
+  const canStart = wallet?.enabled && wallet.balance >= 3;
   const path: RolePath = {
     skill: profile.skill === "sales" ? "sales" : "communication",
     language: profile.language as SpokenLanguage,
@@ -123,7 +131,7 @@ export function LiveRoleplay({
   const [previous, setPrevious] = useState(previousScore);
   const {
     audio, call, stage, warning, draft, seconds, volume, mode, pause, pendingText,
-    setDraft, advance, interrupt, listen, stop, play, playbackFinished,
+    setDraft, advance, startLive, interrupt, listen, stop, play, playbackFinished,
     mute, resume, manual, end,
   } = useRoleplay(path, (score) => {
     window.scrollTo(0, 0);
@@ -138,11 +146,13 @@ export function LiveRoleplay({
       retry={() => {
         window.scrollTo(0, 0);
         setPrevious(report.score);
-        void advance();
+        // A retry of a paid conversation always returns to the cost screen.
+        if (report.liveTurns || call.live) end();
+        else void advance();
       }}
     />;
   }
-  const partner = call?.partner ?? (lesson === 2 || lesson === 3 ? "Sayan" : "Parthi");
+  const partner = call?.partner ?? practicePartner(lesson);
   const turn = call?.turns.length ?? 0;
   const speaking = stage === "speaking";
   const recording = stage === "listening";
@@ -168,15 +178,14 @@ export function LiveRoleplay({
           {call && <span>{call.live ? t("Live practice") : c.offline}</span>}
         </div>
         <div className={s.face}>
-          <Companion shape={partner === "Parthi" ? "white" : "green"}
-            pose={call?.mood === "skeptical" ? "hint" : call?.mood === "interested" ? "cheer" : "guide"} />
+          <HostCharacter name={partner} audio={audio} speaking={speaking} listening={recording} mood={call?.mood} />
         </div>
         <div className={s.badge}>
           <strong>{partner}</strong>
           {call && <span>{c[call.mood]}</span>}
         </div>
         <div className={s.wave} aria-hidden>
-          {bars.map((height, i) => (
+          {waiting || stage === "opening" || stage === "transcribe" ? <LoopMark loading width={56} /> : bars.map((height, i) => (
             <i key={i} style={{
               height: recording ? 5 + height * volume : speaking ? height : 5,
               animationDelay: -(i % 7) * 90 + "ms",
@@ -193,12 +202,32 @@ export function LiveRoleplay({
         {!call ? (
           <>
             <h1>{c[path.skill]}</h1>
-            <p>{c.autoDetails}</p>
-            <p className={s.note}>{c.autoPrivacy}</p>
-            <button className="pill" disabled={stage === "opening"} onClick={() => void advance()}>
-              <Phone size={18} aria-hidden />
-              {stage === "opening" ? status : c.start}
-            </button>
+            {canStart && <p>{c.autoDetails}</p>}
+            <div className={s.offer}>
+              <button className="pill" data-role-live disabled={!canStart || stage === "opening"}
+                onClick={() => void startLive()}>
+                <Phone size={18} aria-hidden />
+                {stage === "opening" ? status : c.start} · 3 LoopCredits
+              </button>
+              <p className={s.note}>
+                {!wallet && direct ? <Link href="/login">{labels.signIn}</Link>
+                  : !wallet?.enabled ? labels.offline
+                  : !canStart ? labels.low
+                  : labels.hold}
+              </p>
+            </div>
+            <div className={s.actions}>
+              <button className={s.guided} data-role-guided disabled={stage === "opening"}
+                onClick={() => void advance()}>
+                {c.offline} · {labels.free}
+              </button>
+              {onSkip && <button className={s.link} data-role-skip disabled={stage === "opening"}
+                onClick={onSkip}>
+                {labels.skip} <ArrowRight size={16} aria-hidden />
+              </button>}
+              {direct && <Link className={s.link} href="/practice">{labels.back}</Link>}
+            </div>
+            {canStart && <p className={s.note}>{c.autoPrivacy}</p>}
           </>
         ) : (
           <>
@@ -270,7 +299,7 @@ export function LiveRoleplay({
                   )}
                   {inputBusy ? (
                     <button className={s.link} onClick={interrupt}>{c.cancel}</button>
-                  ) : (
+                  ) : (call.live || wallet) && (
                     <button className={s.link} disabled={waiting} onClick={() => { interrupt(); setDraft(""); }}>
                       <Keyboard size={19} aria-hidden />{c.type}
                     </button>
@@ -308,7 +337,7 @@ export function LiveRoleplay({
           {warning === "connection" ? t("Please try again.") : c[warning]}
         </p>}
         {call && (expired || warning === "connection") && (
-          <button className={s.link} onClick={() => void advance()}>
+          <button className={s.link} onClick={end}>
             <RotateCcw size={18} aria-hidden />{c.again}
           </button>
         )}

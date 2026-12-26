@@ -1,3 +1,89 @@
+.callback {
+  isolation: isolate;
+  overflow: hidden;
+  background: var(--gold);
+}
+.callback::before,
+.callback::after {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  border-radius: 50%;
+}
+.callback::before {
+  width: 80%;
+  aspect-ratio: 1;
+  background: #ffffea55;
+  left: 10%;
+  top: 7%;
+}
+.callback::after {
+  inset: 79% -30% -45% -15%;
+  background: var(--coral);
+  rotate: -6deg;
+}
+.callback > svg {
+  position: absolute;
+  height: calc(100% - 22px);
+  max-height: 330px;
+  width: 60%;
+  left: 20%;
+  bottom: 14px;
+}
+.callback.callback > img {
+  inset: 18px 18px auto auto;
+  width: clamp(54px, 16%, 76px);
+  height: auto;
+  border-radius: 50%;
+  border: 3px solid var(--ivory);
+  aspect-ratio: 1;
+  object-fit: contain;
+  background: var(--gold);
+  rotate: 8deg;
+}
+@media (max-width: 480px) {
+  .callback :global(.time) {
+    top: 12px;
+    left: 12px;
+    padding: 7px 9px;
+    font-size: 12px;
+    gap: 4px;
+  }
+  .callback.callback > img { inset: 12px 12px auto auto; }
+}
+
+.start {
+  display: grid;
+  gap: 12px;
+  align-content: center;
+  flex: 1;
+}
+.start > span {
+  justify-self: start;
+  padding: 5px 11px;
+  border-radius: 20px;
+  background: var(--oat);
+  font-size: 14px;
+  font-weight: 650;
+}
+.start > button {
+  white-space: normal;
+  min-height: 44px;
+  height: auto;
+}
+.start > button:disabled {
+  opacity: 0.56;
+  cursor: not-allowed;
+}
+.signIn {
+  color: var(--pine);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-align: center;
+  padding: 7px 0;
+}
 .top.top {
   flex-wrap: wrap;
   gap: 12px;

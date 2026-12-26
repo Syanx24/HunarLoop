@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useLayoutEffect, useState, type ReactNode } from "react";
 import { Languages, ChevronDown } from "lucide-react";
 import type { SpokenLanguage } from "@/lib/profile";
 import { translate, type Phrase } from "@/lib/interface-copy";
@@ -39,6 +39,20 @@ export function useLocale() {
   const context = useContext(DisplayContext);
   if (!context) throw new Error("Missing language provider.");
   return context;
+}
+
+// Keep the language of a practice session separate from the app preference.
+export function PathLocale({ locale, children }: { locale: SpokenLanguage; children: ReactNode }) {
+  const { locale: appLocale, setLocale } = useLocale();
+  useLayoutEffect(() => {
+    document.documentElement.lang = htmlLanguage(locale);
+    return () => { document.documentElement.lang = htmlLanguage(appLocale); };
+  }, [locale, appLocale]);
+  return (
+    <DisplayContext.Provider value={{ locale, setLocale, t: (phrase) => translate(locale, phrase) }}>
+      {children}
+    </DisplayContext.Provider>
+  );
 }
 
 export function LanguagePicker() {

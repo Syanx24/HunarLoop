@@ -1,8 +1,9 @@
 "use client";
 
+import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ArrowRight, ArrowUpRight, CirclePlay, Plus } from "lucide-react";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
@@ -10,7 +11,140 @@ import { Companion } from "./companion";
 import { SkillArt, skillCards } from "./skills";
 import { LanguagePicker, useLocale } from "./locale";
 import { landingText } from "@/lib/entry-landing";
+import { aboutText } from "@/lib/about";
 import styles from "./entry.module.css";
+
+const AboutDialog = dynamic(() => import("./about-dialog"));
+const sections = ["skills", "how", "faq"] as const;
+type Section = (typeof sections)[number];
+
+function SectionNav({ onAbout }: { onAbout: (button: HTMLButtonElement) => void }) {
+  const { locale } = useLocale();
+  const t = landingText[locale];
+  const menu = useRef<HTMLElement>(null);
+  const [current, setCurrent] = useState<Section>();
+  const [preview, setPreview] = useState<Section | "about">();
+  const [destination, setDestination] = useState<Section>();
+  const selected = destination ?? current;
+  const highlighted = preview ?? selected;
+
+  // Keep the clicked link selected as native scrolling passes intermediate sections.
+  useEffect(() => {
+    if (!destination) return;
+    const release = (event?: Event) => {
+      // A native anchor click also emits popstate before scrolling begins.
+      if (event?.type === "popstate" && window.location.hash === "#" + destination) return;
+      setDestination(undefined);
+    };
+    const events = ["scrollend", "wheel", "touchstart", "keydown", "popstate"];
+    events.forEach((event) => window.addEventListener(event, release, { passive: true }));
+
+    // Older browsers need a fallback. A slow frame during scroll is not a scrollend.
+    let timer: number;
+    function settle() {
+      window.clearTimeout(timer);
+      timer = window.setTimeout(release, 450);
+    }
+    if (!("onscrollend" in document)) {
+      settle();
+      window.addEventListener("scroll", settle, { passive: true });
+    }
+    return () => {
+      events.forEach((event) => window.removeEventListener(event, release));
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", settle);
+    };
+  }, [destination]);
+
+  useEffect(() => {
+    const header = menu.current!.closest("header")!;
+    const targets = sections.map((id) => document.getElementById(id)!);
+    function sync() {
+      const height = header.offsetHeight;
+      const marker = height + (window.innerHeight - height) * 0.28;
+      const index = targets.findLastIndex((el) => el.getBoundingClientRect().top <= marker);
+      const bottom = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+      header.toggleAttribute("data-scrolled", window.scrollY > 2);
+      if (window.scrollY <= 2) return setCurrent(undefined);
+      // On tall screens two anchor destinations can share the last scroll position.
+      if (bottom) {
+        const selected = targets.findIndex((el) =>
+          "#" + el.id === window.location.hash && el.getBoundingClientRect().top >= height - 1
+        );
+        return setCurrent(sections[selected] ?? "faq");
+      }
+      setCurrent(sections[index]);
+    }
+    function measure() {
+      header.parentElement!.style.setProperty("--bar-height", header.offsetHeight + "px");
+      sync();
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(header);
+    targets.forEach((section) => observer.observe(section));
+    measure();
+    window.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", measure);
+    window.addEventListener("hashchange", sync);
+    return () => {
+      observer.disconnect();
+      window.removeEventListener("scroll", sync);
+      window.removeEventListener("resize", measure);
+      window.removeEventListener("hashchange", sync);
+    };
+  }, []);
+
+  // One line slides between links, tracking their actual translated widths.
+  useLayoutEffect(() => {
+    const nav = menu.current!;
+    if (!highlighted) return;
+    const link = nav.querySelector<HTMLElement>(`[data-nav="${highlighted}"]`)!;
+    function align() {
+      nav.style.setProperty("--line-x", link.offsetLeft + "px");
+      nav.style.setProperty("--line-width", link.offsetWidth + "px");
+    }
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(nav);
+    observer.observe(link);
+    return () => observer.disconnect();
+  }, [highlighted, locale]);
+
+  return (
+    <nav ref={menu} aria-label={t.main} className={styles.sections}
+      data-highlight={highlighted}
+      onPointerLeave={() => setPreview(undefined)}
+      onWheel={() => setPreview(undefined)}
+      onBlur={() => setPreview(undefined)}>
+      {sections.map((id) => (
+        <a key={id} data-nav={id} href={"#" + id} aria-current={selected === id ? "location" : undefined}
+          onClick={(event) => {
+            if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            setDestination(id);
+            setPreview(undefined);
+          }}
+          onPointerEnter={(event) => {
+            if (event.pointerType === "mouse") setPreview(id);
+          }}
+          onFocus={(event) => {
+            if (event.currentTarget.matches(":focus-visible")) setPreview(id);
+          }}>
+          {t[id]}
+        </a>
+      ))}
+      <button type="button" data-nav="about" aria-haspopup="dialog"
+        onClick={(event) => onAbout(event.currentTarget)}
+        onPointerEnter={(event) => {
+          if (event.pointerType === "mouse") setPreview("about");
+        }}
+        onFocus={(event) => {
+          if (event.currentTarget.matches(":focus-visible")) setPreview("about");
+        }}>
+        {aboutText[locale].nav}
+      </button>
+    </nav>
+  );
+}
 
 export function Landing() {
   const { locale } = useLocale();
@@ -18,6 +152,7 @@ export function Landing() {
   const steps = [t.pathStep, t.listenStep, t.tryStep];
   const questions = [t.firstQuestion, t.secondQuestion, t.thirdQuestion, t.fourthQuestion];
   const [signedIn, setSignedIn] = useState(false);
+  const [aboutButton, setAboutButton] = useState<HTMLButtonElement | null>(null);
   useEffect(() => {
     const ctrl = new AbortController();
     account(undefined, ctrl.signal)
@@ -28,14 +163,10 @@ export function Landing() {
   const start = signedIn ? "/learn" : "/signup";
   return (
     <div className={"journey " + styles.page} data-entry-locale={locale}>
-      <header>
+      <header className={styles.landingHeader}>
         <div className="site-bar wrap">
           <Brand />
-          <nav aria-label={t.main}>
-            <a href="#skills">{t.skills}</a>
-            <a href="#how">{t.how}</a>
-            <a href="#faq">{t.faq}</a>
-          </nav>
+          <SectionNav onAbout={setAboutButton} />
           <div className="access">
             <LanguagePicker />
             {!signedIn && <Link href="/login">{t.login}</Link>}
@@ -66,7 +197,7 @@ export function Landing() {
               </Link>
             </div>
           </div>
-          <picture className="contents">
+          <picture className="hero-visual">
             <source media="(prefers-reduced-motion: reduce)" srcSet="/skate-still.svg" />
             <Image className="hero-art" src="/skate.svg" alt="" width={600} height={480} preload />
           </picture>
@@ -130,6 +261,12 @@ export function Landing() {
           <ArrowRight size={17} aria-hidden />
         </Link>
       </footer>
+      {aboutButton && (
+        <AboutDialog onClose={() => {
+          aboutButton.focus({ preventScroll: true });
+          setAboutButton(null);
+        }} />
+      )}
     </div>
   );
 }

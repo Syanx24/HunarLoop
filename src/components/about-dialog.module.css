@@ -1,0 +1,178 @@
+body:has(.dialog[open]) {
+  overflow: hidden;
+}
+.dialog {
+  width: min(94vw, 790px);
+  max-width: none;
+  max-height: 94dvh;
+  border-radius: clamp(22px, 4vw, 40px);
+  overscroll-behavior: contain;
+  text-align: center;
+}
+.content {
+  position: relative;
+  padding: clamp(16px, 3.4vw, 32px);
+}
+.close {
+  position: absolute;
+  top: clamp(10px, 2.4vw, 20px);
+  right: clamp(10px, 2.4vw, 20px);
+  width: 40px;
+  height: 40px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--tint);
+}
+.close:hover {
+  background: var(--mint);
+}
+.content h2 {
+  position: relative;
+  width: fit-content;
+  max-width: calc(100% - 84px);
+  margin: 0 auto clamp(24px, 4vw, 36px);
+  font-size: clamp(23px, 5vw, 39px);
+  line-height: 1.12;
+  letter-spacing: -.03em;
+  font-weight: 710;
+  text-wrap: balance;
+}
+.team {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: clamp(8px, 2vw, 18px);
+}
+.profile {
+  --ring: var(--teal);
+  --accent-text: var(--pine);
+  --surface: #c2efdf;
+  --flip-time: 480ms;
+  background: var(--surface);
+  border-radius: clamp(17px, 3vw, 28px);
+  display: grid;
+  grid-row: span 6;
+  grid-template-rows: subgrid;
+  justify-items: center;
+  align-items: center;
+  padding: clamp(18px, 3.6vw, 32px) clamp(7px, 2vw, 18px) clamp(17px, 3.2vw, 28px);
+}
+.profile[data-person="Parthi"] {
+  --ring: var(--coral);
+  --accent-text: var(--accent);
+  --surface: #ffdee6;
+}
+.portrait {
+  width: min(100%, 30vw, 188px);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  border: clamp(3px, .55vw, 5px) solid var(--ring);
+  padding: clamp(3px, .55vw, 5px);
+  position: relative;
+  background: var(--ivory);
+  perspective: 840px;
+}
+.portrait::before, .portrait::after {
+  content: "";
+  position: absolute;
+  background: var(--ring);
+  width: 12%;
+  aspect-ratio: .86;
+  top: 8%;
+  left: -9%;
+  clip-path: polygon(50% 0, 62% 35%, 100% 50%, 62% 65%, 50% 100%, 38% 65%, 0 50%, 38% 35%);
+  rotate: -10deg;
+}
+.portrait::after {
+  left: auto;
+  top: 68%;
+  right: -10%;
+  width: 9%;
+  rotate: 11deg;
+}
+.disc, .photo, .mascot {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+}
+.disc {
+  position: relative;
+  transform-style: preserve-3d;
+}
+.photo, .mascot {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  backface-visibility: hidden;
+}
+.photo img {
+  object-fit: cover;
+  object-position: 50% 0%;
+}
+.profile[data-person="Sayan"] .photo img {
+  /* Keep the white frame of the supplied portrait outside the circle. */
+  transform: scale(1.075);
+  object-position: 50% 21%;
+}
+.mascot {
+  display: grid;
+  place-items: center;
+  background: var(--ivory);
+  transform: rotateY(180deg);
+}
+.mascot > svg {
+  width: 75%;
+  overflow: visible;
+}
+.portrait[aria-pressed="true"] .disc {
+  transform: rotateY(180deg);
+}
+.dialog .profile h3[lang="en"] {
+  overflow-wrap: normal;
+  font-size: clamp(16px, 3.2vw, 26px);
+  font-weight: 675;
+  letter-spacing: -.025em;
+  line-height: 1.13;
+  margin: clamp(14px, 2.5vw, 22px) 0 4px;
+  text-wrap: balance;
+}
+.profile p, .profile strong {
+  font-size: clamp(12px, 1.85vw, 16px);
+  line-height: 1.42;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+.profile strong {
+  color: var(--accent-text);
+  font-weight: 650;
+  margin-bottom: 10px;
+}
+.socials {
+  display: flex;
+  align-items: center;
+  gap: clamp(12px, 2vw, 18px);
+  margin-top: clamp(15px, 2.5vw, 21px);
+}
+.socials svg {
+  width: clamp(15px, 2vw, 18px);
+  height: auto;
+}
+@media (max-width: 520px) {
+  .content { padding: 19px 9px 10px; }
+  .profile h3 { width: min-content; }
+  .close { height: 36px; width: 36px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[open] {
+    animation: reveal 280ms var(--settle);
+  }
+  .disc {
+    transition: transform var(--flip-time) cubic-bezier(.22,.7,.23,1);
+  }
+  @keyframes reveal {
+    from { opacity: 0; transform: translateY(12px) scale(.98); }
+    to { opacity: 1; transform: none; }
+  }
+}

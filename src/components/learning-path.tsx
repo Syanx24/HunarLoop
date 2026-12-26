@@ -3,19 +3,22 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight, LogOut } from "lucide-react";
-import { activityCount, milestoneSize, position, treasureXP, type Profile, type Skill } from "@/lib/profile";
+import { LoadingScreen } from "./loop-mark";
+import { activityCount, milestoneSize, position, progressStats, spokenLanguages, treasureXP, type Profile, type Skill, type SpokenLanguage } from "@/lib/profile";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
 import { Roadmap, isVoice } from "./roadmap";
 import { EpisodePlayer } from "./episode-player";
 import {
+  AppLanguageChoices,
   firstLanguage,
   LanguagePicker,
   SkillPicker,
   type Preferences,
 } from "./choices";
 import { skillById } from "./skills";
-import { LanguagePicker as DisplayLanguage, useLocale } from "./locale";
+import { PathLocale, useLocale } from "./locale";
+import { practicePartner } from "@/lib/roleplay";
 import { LiveRoleplay } from "./live-roleplay";
 import { MiniActivity } from "./mini-activity";
 import { Companion } from "./companion";
@@ -38,16 +41,19 @@ function EditPath({
   preferred?: Skill;
   view: "skill" | "settings";
   close: () => void;
-  save: (update: Pick<Profile, "skill" | "language">) => Promise<void>;
+  save: (update: Pick<Profile, "skill" | "language">, display?: SpokenLanguage) => Promise<void>;
   busy: boolean;
   error: string;
 }) {
   const { t, locale } = useLocale();
   const [skill, setSkill] = useState(preferred ?? profile.skill);
+  const [display, setDisplay] = useState(locale);
+  const editDisplay = view === "settings" && (skill === "dsa" || skill === "aiml");
   const [prefs, setPrefs] = useState<Preferences>({
     language: skill === profile.skill ? profile.language : firstLanguage(skill),
   });
   const [editingSkill, setEditingSkill] = useState(view === "skill");
+  const needsLanguage = editingSkill && skill !== "communication";
   function choose(next: Skill) {
     setSkill(next);
     setPrefs({
@@ -57,12 +63,12 @@ function EditPath({
   }
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    if (editingSkill) {
+    if (needsLanguage) {
       setEditingSkill(false);
       window.scrollTo(0, 0);
       return;
     }
-    if (prefs.language) void save({ language: prefs.language, skill });
+    if (prefs.language) void save({ language: prefs.language, skill }, editDisplay ? display : undefined);
   }
   return (
     <main className="flow-main">
@@ -94,7 +100,10 @@ function EditPath({
             {editingSkill ? (
               <SkillPicker skill={skill} select={choose} />
             ) : (
-              <LanguagePicker skill={skill} value={prefs} onChange={setPrefs} />
+              <>
+                <LanguagePicker skill={skill} value={prefs} onChange={setPrefs} />
+                {editDisplay && <AppLanguageChoices value={display} onChange={setDisplay} />}
+              </>
             )}
           </div>
           {error && (
@@ -106,7 +115,7 @@ function EditPath({
             className="pill advance"
             disabled={busy || (!editingSkill && !prefs.language)}
           >
-            {busy ? t("Saving…") : editingSkill ? t("Continue") : t("Save changes")}
+            {busy ? t("Saving…") : needsLanguage ? t("Continue") : t("Save changes")}
             <ArrowRight size={18} aria-hidden />
           </button>
         </form>
@@ -119,15 +128,7 @@ function EditPath({
 export function LearningPath({ preferred }: { preferred?: Skill }) {
   const { locale, t } = useLocale();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [view, setView] = useState<View>(preferred ? "skill" : "path");
-  const [step, setStep] = useState(0);
-  const [extraCall, setExtraCall] = useState(false);
-  const [previousScore, setPreviousScore] = useState<number>();
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const queue = useRef(Promise.resolve(true));
-  const newlyPassed = useRef(false);
-  const retry = useRef<(() => Promise<boolean>) | null>(null);
+  const [loadError, setLoadError] = useState(false);
   const router = useRouter();
   useEffect(() => {
     const ctrl = new AbortController();
@@ -137,15 +138,51 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
         else setProfile(p);
       })
       .catch(() => {
-        if (!ctrl.signal.aborted) setError("Couldn’t load your learning path.");
+        if (!ctrl.signal.aborted) setLoadError(true);
       });
     return () => ctrl.abort();
   }, [router]);
+  if (!profile && !loadError) return <LoadingScreen label={t("Loading your path…")} />;
+  if (!profile) return (
+    <main className="flow-main">
+      <p role="status">{t("Please try again.")}</p>
+      <button className="pill" onClick={() => window.location.reload()}>{t("Try again")}</button>
+    </main>
+  );
+
+  // Communication is fixed to English. Coding tracks use the app language.
+  const pathLocale = profile.skill === "communication"
+    ? "en"
+    : spokenLanguages.find((code) => code === profile.language) ?? locale;
+  return (
+    <PathLocale locale={pathLocale}>
+      <LoadedPath profile={profile} setProfile={setProfile} preferred={preferred} />
+    </PathLocale>
+  );
+}
+
+function LoadedPath({ profile, setProfile, preferred }: {
+  profile: Profile;
+  setProfile: (profile: Profile) => void;
+  preferred?: Skill;
+}) {
+  const { locale, setLocale, t } = useLocale();
+  const router = useRouter();
+  const [view, setView] = useState<View>(preferred ? "skill" : "path");
+  const [step, setStep] = useState(0);
+  const [extraCall, setExtraCall] = useState(false);
+  const [previousScore, setPreviousScore] = useState<number>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const queue = useRef(Promise.resolve(true));
+  const newlyPassed = useRef(false);
+  const retry = useRef<(() => Promise<boolean>) | null>(null);
+
   function open(next: View) {
     setError("");
     setView(next);
-    window.scrollTo(0, 0);
-    if (preferred) router.replace("/learn");
+    if (next !== "path") window.scrollTo({ top: 0, behavior: "instant" });
+    if (preferred) router.replace("/learn", { scroll: false });
   }
   async function save(action: NonNullable<Parameters<typeof account>[0]>, next?: View) {
     setBusy(true);
@@ -167,12 +204,6 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
     }
   }
   const warning = error && (locale === "en" ? error : t("We could not save your progress."));
-  if (!profile) return (
-    <main className="flow-main">
-      <p role="status">{error ? t("Please try again.") : t("Loading your path…")}</p>
-      {error && <button className="pill" onClick={() => window.location.reload()}>{t("Try again")}</button>}
-    </main>
-  );
   const { skill, language } = profile;
   const lesson = Math.floor(step / 4);
   const within = step % milestoneSize;
@@ -185,7 +216,7 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
     retry.current = null;
     newlyPassed.current = false;
     setExtraCall(call);
-    setPreviousScore(profile?.journey?.scores[index]);
+    setPreviousScore(profile.journey?.scores[index]);
     setStep(index);
     open("activity");
   }
@@ -203,7 +234,7 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
       queue.current = retry.current();
       if (!(await queue.current)) return;
     }
-    if (advance && newlyPassed.current && within === 7) {
+    if (advance && newlyPassed.current && within === 7 && progressStats(Math.max(cursor, step + 1), profile.journey?.skipped).earned[unit]) {
       open("reward");
       return;
     }
@@ -212,10 +243,22 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
       newlyPassed.current = false;
       retry.current = null;
       setExtraCall(false);
-      setPreviousScore(profile?.journey?.scores[step + 1]);
+      setPreviousScore(profile.journey?.scores[step + 1]);
       setStep(step + 1);
       window.scrollTo(0, 0);
     } else leave();
+  }
+  async function skip() {
+    if (busy) return;
+    if (extraCall) { setExtraCall(false); return; }
+    if (step < cursor) { leave(); return; }
+    if (!await save({action:"activity", step, skill, language, result:"skip"})) return;
+    if (step + 1 >= activityCount) { leave(); return; }
+    newlyPassed.current = false;
+    retry.current = null;
+    setPreviousScore(undefined);
+    setStep(step + 1);
+    window.scrollTo(0, 0);
   }
   const back = () => void exit(false);
   const pass = (score?: number) => record("pass", score);
@@ -232,9 +275,8 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
       <header>
         <div className="site-bar wrap">
           <Brand />
-          <DisplayLanguage />
           {inLesson || view === "reward" ? (
-            <button className="nav-link" disabled={busy} onClick={back}>
+            <button className="nav-link back-link" disabled={busy} onClick={back}>
               <ArrowLeft size={17} aria-hidden />{t("My path")}
             </button>
           ) : (
@@ -246,7 +288,9 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
       </header>
       {view === "skill" || view === "settings" ? (
         <EditPath view={view} profile={profile} preferred={preferred} close={leave}
-          save={async (update) => { await save({ action: "update", ...update }, "path"); }}
+          save={async (update, display) => {
+            if (await save({ action: "update", ...update }, "path") && display) setLocale(display);
+          }}
           busy={busy} error={warning} />
       ) : view === "reward" ? (
         <main className="victory-card">
@@ -266,16 +310,16 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
           {busy ? <p className="save-status" role="status">{t("Saving your progress…")}</p>
             : warning && <p role="alert" className="save-status">{warning}</p>}
           {isCall ? (
-            <LiveRoleplay profile={profile} lesson={lesson} previousScore={previousScore}
+            <LiveRoleplay onSkip={skip} profile={profile} lesson={lesson} previousScore={previousScore}
               onPass={pass} onMistake={miss} onComplete={() => void exit(true)} />
           ) : within === 2 ? (
-            <EpisodePlayer profile={profile} lesson={lesson} busy={busy} error=""
+            <EpisodePlayer onSkip={skip} profile={profile} lesson={lesson} busy={busy} error=""
               onPractice={() => { pass(); void exit(true); }} />
           ) : within === 3 || within === 6 ? (
             <>
               {within === 3 && (skill === "communication" || skill === "sales") &&
                 <button className="pill bonus-call" disabled={busy} onClick={() => start(step, true)}>
-                  {t("Live practice")} · {unit === 1 ? "Sayan" : "Parthi"} <ArrowRight size={17} />
+                  {t("Live practice")} · {practicePartner(lesson)} <ArrowRight size={17} />
                 </button>}
               {skill === "communication" ? (
                 <Communication {...exercise} lesson={lesson} />

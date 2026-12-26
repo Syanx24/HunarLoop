@@ -53,7 +53,7 @@ button {
     transform 0.32s ease,
     color 0.32s ease;
 }
-button:enabled:active {
+button:enabled:active:where(:not(.round-back, .back-link)) {
   transform: scale(0.98);
 }
 button:disabled {
@@ -422,9 +422,6 @@ h2 {
 .flow-shell .friendly-band {
   position: relative;
   padding-block: 15px 65px;
-}
-.friendly-band + .sheet::before {
-  display: none;
 }
 .friendly-band .pal-peek {
   position: absolute;

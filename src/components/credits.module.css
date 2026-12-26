@@ -1,0 +1,56 @@
+.balance, .admin, .walletHead button, .action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 0;
+  border-radius: 100px;
+  font-weight: 640;
+  cursor: pointer;
+  transition: background .2s ease;
+}
+.balance {
+  padding: 5px 10px;
+  color: var(--ink);
+  background: #e0dafa;
+  font-size: 14px;
+}
+.balance small { font-size: 13px; }
+.balance:hover { background: #cdc5fb; }
+@media (max-width: 429px), (min-width: 791px) and (max-width: 1040px) {
+  .balance small { display: none; }
+}
+.wallet {
+  position: fixed;
+  margin: auto;
+  padding: 0;
+  width: min(410px, 94vw);
+  border: none;
+  border-radius: 30px;
+  background: var(--ivory);
+  color: var(--ink);
+  max-height: 90dvh;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  font-size: 16px;
+  font-weight: 480;
+}
+.wallet::backdrop { background: #211c32a6; }
+.walletHead {
+  background: #c6bfff;
+  border-radius: 0 0 28px 28px;
+  padding: 22px 24px;
+}
+.walletHead h2 { font-size: 21px; font-weight: 650; }
+.walletHead strong { display: flex; align-items:center; gap:10px; font-size: 48px; font-weight: 700; line-height: 1.35; }
+.walletHead button { float: right; width: 36px; height: 36px; background: var(--ivory); }
+.body { padding: 20px 24px; display: grid; gap: 14px; }
+.body h3 { font-weight: 650; margin: 4px 0 0; font-size: 18px; }
+.notice { font-size: 14px; color: var(--muted); }
+.admin { color: var(--pine); padding-block: 4px; }
+.ledger { list-style:none; margin:0; padding:0; }
+.ledger li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 10px 0; border-top: 1px solid var(--line); }
+.ledger small, .id { display: block; font-size: 13px; color: var(--muted); }
+.id { overflow-wrap: anywhere; }
+.id code { display: block; user-select: all; }
+.ledger b[data-earned="true"] { color: var(--pine); }

@@ -1,7 +1,7 @@
 import "server-only";
 import type { DatabaseSync } from "node:sqlite";
 import {
-  activitiesPerLesson, activityCount, activityXP, milestoneSize, position, treasureXP,
+  activitiesPerLesson, activityCount, position, progressStats,
   type Journey, type Profile,
 } from "@/lib/profile";
 
@@ -21,8 +21,10 @@ export function createJourney(db: DatabaseSync) {
       day INTEGER NOT NULL,
       PRIMARY KEY(email, day)
     ) STRICT;
-    PRAGMA user_version = 3;
   `);
+  if (!db.prepare("PRAGMA table_info(activities)").all().some(row => row.name === "skipped"))
+    db.exec("ALTER TABLE activities ADD COLUMN skipped INTEGER NOT NULL DEFAULT 0 CHECK(skipped IN (0,1))");
+  db.exec("PRAGMA user_version = 4");
 }
 
 // Kolkata calendar days have a fixed UTC+05:30 offset.
@@ -33,7 +35,7 @@ function today() {
 export function withJourney(db: DatabaseSync, profile: Profile): Profile {
   const { email, skill, language } = profile;
   const rows = db.prepare(`
-    SELECT step, passed, review, score FROM activities
+    SELECT step, passed, review, score, skipped FROM activities
     WHERE email = ? AND skill = ? AND language = ? ORDER BY step
   `).all(email, skill, language);
   const days = db.prepare(
@@ -51,11 +53,12 @@ export function withJourney(db: DatabaseSync, profile: Profile): Profile {
   const journey: Journey = {cursor: position(profile), review: [], scores: {}, xp: 0, streak};
   for (const row of rows) {
     const step = Number(row.step);
-    if (row.passed) journey.cursor = Math.max(journey.cursor, step + 1);
+    if (row.passed || row.skipped) journey.cursor = Math.max(journey.cursor, step + 1);
+    if (row.skipped) (journey.skipped ??= []).push(step);
     if (row.review) journey.review.push(step);
     if (typeof row.score === "number") journey.scores[step] = row.score;
   }
-  journey.xp = journey.cursor * activityXP + Math.floor(journey.cursor / milestoneSize) * treasureXP;
+  journey.xp = progressStats(journey.cursor, journey.skipped).xp;
   return {...profile, journey};
 }
 
@@ -63,23 +66,24 @@ export function withJourney(db: DatabaseSync, profile: Profile): Profile {
 // unlock a further activity or award the treasure twice.
 export function recordActivity(
   db: DatabaseSync, profile: Profile,
-  input: {step: number; result: "pass" | "miss"; score?: number},
+  input: {step: number; result: "pass" | "miss" | "skip"; score?: number},
 ) {
   const {email, skill, language} = profile;
   const {step, result, score} = input;
   const cursor = position(profile);
   const passed = result === "pass";
   db.prepare(`
-    INSERT INTO activities (email, skill, language, step, passed, review, score)
-    VALUES (?, ?, ?, ?, ?, ?, ?)
+    INSERT INTO activities (email, skill, language, step, passed, review, score, skipped)
+    VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(email, skill, language, step) DO UPDATE SET
       passed = max(passed, excluded.passed),
+      skipped = CASE WHEN excluded.passed THEN 0 ELSE max(skipped, excluded.skipped) END,
       review = CASE WHEN excluded.review = 1 THEN 1
                     WHEN excluded.step < ? THEN 0 ELSE review END,
       score = coalesce(excluded.score, score)
-  `).run(email, skill, language, step, Number(passed), Number(!passed), score ?? null, cursor);
-  if (!passed) return;
-  db.prepare("INSERT OR IGNORE INTO practice_days VALUES (?, ?)").run(email, today());
+  `).run(email, skill, language, step, Number(passed), Number(result === "miss"), score ?? null, Number(result === "skip"), cursor);
+  if (result === "miss") return;
+  if (passed) db.prepare("INSERT OR IGNORE INTO practice_days VALUES (?, ?)").run(email, today());
   if (step !== cursor) return;
   const next = cursor + 1;
   db.prepare(`

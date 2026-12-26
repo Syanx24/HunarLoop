@@ -1,28 +1,35 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
-import { LoaderCircle, Pause, Volume2 } from "lucide-react";
+import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
+import { Pause, Volume2 } from "lucide-react";
+import { LoopMark } from "./loop-mark";
 import { api } from "@/lib/client";
 import type { Language } from "@/lib/scenario";
 import { demoCopy } from "@/lib/demo-copy";
 import { useLocale } from "./locale";
+import { refreshCredits } from "./use-credits";
 import { Button } from "./ui/button";
 
 export function Player({
+  evaluationId,
   id,
   language,
   automatic,
+  audio: ref,
+  onPlayingChange,
 }: {
+  evaluationId: string;
   id: string;
   language: Language;
   automatic: boolean;
+  audio: RefObject<HTMLAudioElement | null>;
+  onPlayingChange: (playing: boolean) => void;
 }) {
   const { t, locale } = useLocale();
   const d = demoCopy(locale);
   const [state, setState] = useState<"idle" | "loading" | "playing" | "error">(
     "idle",
   );
-  const ref = useRef<HTMLAudioElement | null>(null);
   const request = useRef<AbortController | null>(null);
 
   const play = useCallback(async () => {
@@ -35,7 +42,8 @@ export function Player({
         const response = await api(
           { kind: "speech", language, speechId: id },
           ctl.signal,
-        );
+          evaluationId,
+        ).finally(() => refreshCredits());
         const audio = await response.blob();
         if (ctl.signal.aborted) return;
         const element = new Audio(URL.createObjectURL(audio));
@@ -55,7 +63,7 @@ export function Player({
     } finally {
       if (request.current === ctl) request.current = null;
     }
-  }, [id, language, setState]);
+  }, [evaluationId, id, language, ref, setState]);
 
   useEffect(() => {
     const timer = automatic ? window.setTimeout(play, 200) : undefined;
@@ -71,9 +79,14 @@ export function Player({
         ref.current = null;
       }
     };
-  }, [automatic, play]);
+  }, [automatic, play, ref]);
   const loading = state === "loading";
   const playing = state === "playing";
+  useEffect(() => {
+    if (!playing) return;
+    onPlayingChange(true);
+    return () => onPlayingChange(false);
+  }, [playing, onPlayingChange]);
   return (
     <div className="play">
       <Button
@@ -89,7 +102,7 @@ export function Player({
         }}
       >
         {loading ? (
-          <LoaderCircle className="animate-spin" />
+          <LoopMark loading width={28} />
         ) : playing ? (
           <Pause />
         ) : (

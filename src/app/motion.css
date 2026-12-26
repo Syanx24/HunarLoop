@@ -111,7 +111,7 @@
     background-color: #fffef7;
     box-shadow: 0 0 0 4px #3884772b;
   }
-  :is(a, button, summary, .language, label:has(input[type="radio"])) {
+  :is(a, button, summary, .language, label:has(input[type="radio"])):where(:not(.round-back, .back-link)) {
     transition:
       translate 0.3s var(--spring),
       scale 0.27s var(--spring),
@@ -126,27 +126,25 @@
   }
   :is(
     button:enabled,
-    a[href],
+    a[href]:not(.logo, .site-bar nav a),
     summary,
     label:has(input[type="radio"]:enabled)
-  ):active {
+  ):active:where(:not(.round-back, .back-link)) {
     scale: 0.965;
     transition-duration: 75ms;
   }
-  :is(button:enabled, a, summary):focus-visible {
+  :is(button:enabled, a:not(.logo, .site-bar nav a), summary):focus-visible:where(:not(.round-back, .back-link)) {
     translate: 0 -2px;
   }
   :is(
-      .nav-link,
+      .nav-link:where(:not(.back-link)),
       .pill,
       .example,
       .advance,
       .demo-link,
       .roadmap button,
       .card-arrow,
-      .logo,
       button.filled,
-      .round-back,
       summary
     )
     svg {
@@ -154,26 +152,7 @@
       transform 0.32s var(--spring),
       rotate 0.34s var(--spring);
   }
-  .site-bar nav a {
-    position: relative;
-  }
-  .site-bar nav a::after {
-    position: absolute;
-    content: "";
-    left: 0;
-    right: 0;
-    bottom: -4px;
-    height: 3px;
-    border-radius: 50%;
-    background: var(--coral);
-    transform: scaleX(0) rotate(-3deg);
-    transition: transform 0.29s var(--spring);
-  }
-  .site-bar nav a:is(:hover, :focus-visible)::after {
-    transform: scaleX(1) rotate(-3deg);
-  }
   .skill-art,
-  .path-intro img,
   .skill-card::before,
   .next-task::before,
   .lesson-intro::before,
@@ -190,11 +169,9 @@
   }
   @media (hover: hover) and (pointer: fine) {
     :is(
-      .nav-link,
+      .nav-link:where(:not(.back-link)),
       .demo-link,
-      .logo,
-      .journey footer a,
-      .round-back,
+      .journey footer a:not(.logo),
       .button.icon,
       .roadmap button:enabled,
       .example,
@@ -208,21 +185,11 @@
     :is(.pill, .example, .roadmap button, .card-arrow, .filled):hover svg {
       transform: translateX(3px);
     }
-    .round-back:hover svg {
-      transform: translateX(-3px);
-    }
     .skill-card:hover .card-arrow svg {
       transform: rotate(10deg) scale(1.14);
     }
-    .path-intro img:hover {
-      translate: 0 -4px;
-      rotate: -1deg;
-    }
-    .skill-picks label:hover .skill-art,
-    .next-task:hover .skill-art,
-    .lesson-intro:hover .skill-art,
-    .picks label:hover .symbol,
-    .logo:hover svg {
+    .next-task:hover .skill-art:has(.companion),
+    .picks label:hover .symbol {
       rotate: -7deg;
       scale: 1.08;
     }
@@ -457,7 +424,6 @@
       scale: 1;
     }
   }
-  .how-section li:hover .pal-body,
   .next-task:hover .pal-body {
     rotate: -8deg;
     translate: 0 -5px;

@@ -58,21 +58,13 @@
   display: flex;
   align-items: flex-end;
   justify-content: center;
-  gap: 6px;
-  margin: 30px auto -10px;
-  max-width: 344px;
+  gap: 4px;
+  margin: 14px auto 2px;
+  max-width: 330px;
 }
-.studio > div {
-  width: 41%;
-  rotate: 8deg;
-}
-.studio > div:last-child {
-  rotate: -8deg;
-}
-.studio > div > svg {
-  width: 100%;
-  height: auto;
-  filter: drop-shadow(0 3px 0 #211d1917);
+.studio > svg {
+  width: 39%;
+  min-width: 0;
 }
 .studio span {
   display: grid;
@@ -233,24 +225,6 @@
   width: 100%;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .studio > div {
-    transition: translate 0.4s var(--spring);
-  }
-  .studio > div[data-speaking="true"] {
-    translate: 0 -9px;
-    animation: talk 0.68s alternate ease-in-out infinite;
-  }
-  .studio > div:hover {
-    translate: 0 -7px;
-  }
-  @keyframes talk {
-    from {
-      transform: rotate(-3deg);
-    }
-    to {
-      transform: rotate(4deg) translateY(-4px);
-    }
-  }
   .reading li button {
     transition:
       background 0.28s,
@@ -412,16 +386,6 @@
 }
 .reading li button span[lang] {
   overflow-wrap: anywhere;
-}
-@media (prefers-reduced-motion: no-preference) {
-  .spin {
-    animation: spin 1s linear infinite;
-  }
-  @keyframes spin {
-    to {
-      rotate: 360deg;
-    }
-  }
 }
 @media (max-width: 420px) {
   .languages,

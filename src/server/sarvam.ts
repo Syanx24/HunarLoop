@@ -6,6 +6,7 @@ import { examples, type Language } from "@/lib/scenario";
 import { nativeNames } from "@/lib/languages";
 import { localNames } from "@/lib/skill-locales";
 import { customerVoice } from "./voices";
+import { reserveRequest } from "./meter";
 
 type Verdict = "accurate" | "promise" | "unclear";
 
@@ -29,6 +30,7 @@ export async function request<T>(
   const signal = AbortSignal.timeout(12_000);
   let response: Response;
   let data: unknown;
+  const settle = reserveRequest(path, payload);
   try {
     response = await fetch("https://api.sarvam.ai" + path, {
       method: "POST",
@@ -45,6 +47,8 @@ export async function request<T>(
         ? "Sarvam request timed out."
         : "Could not read Sarvam response.",
     );
+  } finally {
+    settle(data);
   }
   if (!response.ok)
     throw new Error("Sarvam request failed (HTTP " + response.status + ").");

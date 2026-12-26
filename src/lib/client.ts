@@ -1,5 +1,8 @@
-export async function api(input: FormData | object, signal: AbortSignal) {
-  const headers = new Headers({ "Idempotency-Key": crypto.randomUUID() });
+export async function api(input: FormData | object, signal: AbortSignal, evaluationId: string) {
+  const headers = new Headers({
+    "Idempotency-Key": evaluationId,
+    "X-LoopCredit-Action": "evaluation",
+  });
   const multipart = input instanceof FormData;
   if (!multipart) headers.set("Content-Type", "application/json");
   const response = await fetch("/api/practice", {

@@ -19,6 +19,7 @@ export const treasureXP = 30;
 export type Journey = {
   cursor: number;
   review: number[];
+  skipped?: number[];
   scores: Record<number, number>;
   xp: number;
   streak: number;
@@ -40,6 +41,19 @@ export function position(profile: Profile) {
   // Resume profiles that were already between theory and practice.
   return profile.journey?.cursor ??
     profile.completed * activitiesPerLesson + (profile.readyForPractice ? 3 : 0);
+}
+
+export function isVoiceStep(skill: Skill, step: number) {
+  return (step % milestoneSize === 7 && (skill === "sales" || skill === "communication")) ||
+    (skill === "communication" && step === 11);
+}
+
+export function progressStats(cursor: number, skipped: readonly number[] = []) {
+  const completed = cursor - skipped.length;
+  const earned = Array.from({ length: activityCount / milestoneSize }, (_, unit) =>
+    cursor >= (unit + 1) * milestoneSize && !skipped.some(i => Math.floor(i / milestoneSize) === unit));
+  const count = earned.filter(Boolean).length;
+  return { completed, earned, count, xp: completed * activityXP + count * treasureXP };
 }
 
 export type TrackLanguage = Profile["language"];

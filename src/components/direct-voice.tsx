@@ -7,10 +7,17 @@ import { nativeNames } from "@/lib/languages";
 import { skillLabels } from "@/lib/skill-locales";
 import { Brand } from "./brand";
 import { LiveRoleplay } from "./live-roleplay";
-import { LanguagePicker, useLocale } from "./locale";
+import { LanguagePicker, PathLocale, useLocale } from "./locale";
 import styles from "./direct-voice.module.css";
 
-export function DirectVoice({ skill }: { skill: keyof typeof directCalls }) {
+type Props = { skill: keyof typeof directCalls };
+
+export function DirectVoice({ skill }: Props) {
+  const practice = <PracticeSession skill={skill} />;
+  return skill === "communication" ? <PathLocale locale="en">{practice}</PathLocale> : practice;
+}
+
+function PracticeSession({ skill }: Props) {
   const { t, locale } = useLocale();
   const call = directCalls[skill];
   return (
@@ -18,7 +25,7 @@ export function DirectVoice({ skill }: { skill: keyof typeof directCalls }) {
       <header>
         <div className="site-bar wrap">
           <Brand />
-          <LanguagePicker />
+          {skill !== "communication" && <LanguagePicker />}
         </div>
         <div role="navigation" aria-label={t("Live practice")} className={styles.switcher}>
           {Object.values(directCalls).map((item) => (

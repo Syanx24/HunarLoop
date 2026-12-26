@@ -13,10 +13,11 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/account/podcast/route";
 import { currentProfile } from "@/server/local-accounts";
+import { configureCredits, creditReport } from "@/server/credits";
 import type { Profile } from "@/lib/profile";
 
 vi.mock("server-only", () => ({}));
-vi.mock("@/server/local-accounts", () => ({ currentProfile: vi.fn() }));
+vi.mock("@/server/local-accounts", () => ({ currentProfile: vi.fn(), creditAccounts: () => ["podcast-test"] }));
 
 const host = "127.0.0.1:3137";
 const origin = "http://" + host;
@@ -44,7 +45,7 @@ function metadata(input: Record<string, string | number> = dsa) {
 }
 
 function render(input: object = dsa, extra: Record<string, string> = {}) {
-  const body = JSON.stringify(input);
+  const body = JSON.stringify({generate:true, ...input});
   return POST(
     new NextRequest(url, {
       method: "POST",
@@ -83,6 +84,7 @@ beforeEach(() => {
   directory = mkdtempSync(join(tmpdir(), "hunarloop-podcast-"));
   vi.stubEnv("HUNARLOOP_DATA_DIR", directory);
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  configureCredits(true, 100);
   vi.stubGlobal("fetch", send);
   vi.mocked(currentProfile).mockReturnValue(learner);
   const wav = tone();
@@ -95,6 +97,24 @@ afterEach(() => {
   vi.unstubAllGlobals();
   vi.unstubAllEnvs();
   rmSync(directory, { recursive: true, force: true });
+});
+
+it("requires an explicit start for a cache miss and keeps free replays during a freeze", async () => {
+  expect((await render({...dsa, generate:false})).status).toBe(409);
+  configureCredits(true, 0.01);
+  expect((await render()).status).toBe(503);
+  expect(send).not.toHaveBeenCalled();
+  configureCredits(true, 20);
+  expect((await render()).status).toBe(200);
+  configureCredits(false, 20);
+  const before = creditReport(["podcast-test"]);
+  expect(before.spentToday).toBeGreaterThan(0);
+  expect((await render({...dsa,generate:false})).status).toBe(200);
+  expect(send).toHaveBeenCalledTimes(4);
+  const after = creditReport(["podcast-test"]);
+  expect(after.spentToday).toBe(before.spentToday);
+  expect(after.savingsToday).toBeGreaterThan(0);
+  expect(after.consumed).toBe(0);
 });
 
 function expectVoices(lines: string[], language: string, voices: string[]) {
@@ -120,6 +140,16 @@ function expectVoices(lines: string[], language: string, voices: string[]) {
     );
   }
 }
+
+it("keeps Communication audio and transcripts in English before any synthesis", async () => {
+  const track = { skill: "communication", language: "en" } as const;
+  vi.mocked(currentProfile).mockReturnValue({ ...learner, ...track });
+  const other = { ...track, lesson: 0, spoken: "bn" };
+  expect((await metadata(other)).status).toBe(400);
+  expect((await render(other)).status).toBe(400);
+  expect((await metadata({ ...other, spoken: "en" })).ok).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+});
 
 it("reads Bengali DSA for free and shares a single render across concurrent and repeat plays", async () => {
   const preview = await metadata();
@@ -256,8 +286,10 @@ it("reuses good lines when a late turn is invalid and only retries that turn", a
 it("shares first play across workers with independent in-memory state", async () => {
   vi.resetModules();
   const workerA = await import("./podcast");
+  const meterA = await import("./meter");
   vi.resetModules();
   const workerB = await import("./podcast");
+  const meterB = await import("./meter");
   const turns = workerA.podcastTurns("sales", 0, "hi");
   const wav = tone();
   send.mockImplementation(async () => {
@@ -265,8 +297,8 @@ it("shares first play across workers with independent in-memory state", async ()
     return Response.json({ audios: [wav] });
   });
   const [a, b] = await Promise.all([
-    workerA.renderPodcast(turns),
-    workerB.renderPodcast(turns),
+    meterA.withSpend({userId:"listener-a",feature:"podcast"}, () => workerA.renderPodcast(turns)),
+    meterB.withSpend({userId:"listener-b",feature:"podcast"}, () => workerB.renderPodcast(turns)),
   ]);
   expect(send).toHaveBeenCalledTimes(4);
   expect(a.audio.equals(b.audio)).toBe(true);

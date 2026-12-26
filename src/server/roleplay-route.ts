@@ -5,7 +5,9 @@ import { z } from "zod";
 import { spokenLanguages } from "@/lib/profile";
 import { currentProfile } from "@/server/local-accounts";
 import { headers, cookieName, local } from "@/server/local-request";
-import { findRole, hearLearner, hearRole, reply, RoleError, startRole } from "@/server/roleplay";
+import { CreditError } from "./credits";
+import { creditUser } from "./credit-user";
+import { endRole, findRole, hearLearner, hearRole, reply, RoleError, startRole } from "@/server/roleplay";
 import { PodcastLimit } from "@/server/podcast";
 
 const base = {
@@ -16,7 +18,8 @@ const base = {
 const turn = z.int().min(0).max(2);
 const id = z.uuid();
 const payload = z.discriminatedUnion("kind", [
-  z.strictObject({ ...base, kind: z.literal("start") }),
+  z.strictObject({ ...base, kind: z.literal("start"), live: z.boolean().optional(), requestId: id.optional() }),
+  z.strictObject({ ...base, kind: z.literal("end"), id }),
   z.strictObject({ ...base, kind: z.literal("voice"), id, turn }),
   z.strictObject({
     ...base, kind: z.literal("reply"), id, turn,
@@ -35,8 +38,8 @@ function failure(status: number, error: string) {
 export async function handleRoleplay(req: NextRequest, mode: "course" | "direct") {
   if (!local(req)) return failure(403, "Local access only.");
   try {
-    const cookie = mode === "course" ? req.cookies.get(cookieName)?.value : undefined;
-    const user = cookie ? currentProfile(cookie) : undefined;
+    const cookie = req.cookies.get(cookieName)?.value;
+    const user = mode === "course" && cookie ? currentProfile(cookie) : undefined;
     if (mode === "course" && !user) return failure(401, "Sign in to practise.");
     const type = req.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
     const multipart = type === "multipart/form-data";
@@ -63,34 +66,48 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
     const data = decoded.data;
     const { skill, language, lesson } = data;
     const path = { skill, language, lesson };
+    const accountId = cookie ? creditUser(req) : null;
     let owner: string;
     if (mode === "direct") {
-      // Only these two previews are public. Keep their sessions separate from
-      // accounts, including when a learner is already signed in.
+      // Only these two previews are public. A live call always belongs to
+      // the authenticated sign-in. Guest cookies can only open guided calls.
       const allowed = directCalls[skill];
       if (allowed.language !== language || allowed.lesson !== lesson)
         return failure(403, "This conversation is only available on the learning path.");
-      const name = "hunarloop_practice_" + skill;
-      const existing = id.safeParse(req.cookies.get(name)?.value);
-      const token = existing.success ? existing.data : randomUUID();
-      owner = "direct:" + skill + ":" + token;
-      if (data.kind === "start") {
-        const response = NextResponse.json(startRole(owner, path), { headers });
-        response.cookies.set(name, token, {
-          httpOnly: true, sameSite: "strict", path: "/api/practice/roleplay",
-        });
-        return response;
+      if (accountId && cookie) {
+        owner = "direct:" + skill + ":" + cookie;
+      } else {
+        const name = "hunarloop_practice_" + skill;
+        const existing = id.safeParse(req.cookies.get(name)?.value);
+        const token = existing.success ? existing.data : randomUUID();
+        owner = "guest:" + skill + ":" + token;
+        if (data.kind === "start") {
+          if (data.live) return failure(401, "Sign in for live practice.");
+          const response = NextResponse.json(startRole(owner, path), { headers });
+          response.cookies.set(name, token, {
+            httpOnly: true, sameSite: "strict", path: "/api/practice/roleplay",
+          });
+          return response;
+        }
+        if (!existing.success) return failure(410, "This call expired. Start again.");
       }
-      if (!existing.success) return failure(410, "This call expired. Start again.");
     } else {
       if (!user || !cookie) return failure(401, "Sign in to practise.");
       if (user.skill !== skill || user.language !== language || lesson > user.completed)
         return failure(409, "Open an unlocked lesson on your current path.");
       owner = cookie;
     }
-    if (data.kind === "start")
-      return Response.json(startRole(owner, path), { headers });
+    if (data.kind === "start") {
+      if (!data.live) return Response.json(startRole(owner, path), { headers });
+      if (!accountId) return failure(401, "Sign in for live practice.");
+      if (!data.requestId) return failure(400, "Missing call reference.");
+      return Response.json(startRole(owner, path, { userId: accountId, requestId: data.requestId }), { headers });
+    }
     const session = findRole(owner, path, data.id);
+    if (data.kind === "end") {
+      endRole(session);
+      return Response.json({ ended: true }, { headers });
+    }
     if (data.kind === "transcribe") {
       const text = await hearLearner(session, data.audio);
       return Response.json({ text }, { headers });
@@ -101,10 +118,13 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
         headers: { ...headers, "Content-Type": "audio/wav" },
       });
     }
+    if (!accountId && !session.state.samples.includes(data.text) && !data.sample)
+      return failure(403, "Select a sample or sign in.");
     const state = await reply(session, data.turn, data.text, data.sample);
     return Response.json(state, { headers });
   } catch (err) {
     if (err instanceof RoleError) return failure(err.status, err.message);
+    if (err instanceof CreditError) return failure(err.status, err.code);
     if (err instanceof PodcastLimit ||
       (err instanceof Error && /HTTP (402|429)/.test(err.message)))
       return failure(429, "Voice limit reached. Try a sample or type your answer.");

@@ -67,6 +67,7 @@ test("language selector, on-demand Bulbul timing, replay and outage fallback", a
       language: "cpp",
       lesson: 0,
       spoken: "bn",
+      generate: true,
     });
     return route.fulfill({
       status: 200,
@@ -80,11 +81,17 @@ test("language selector, on-demand Bulbul timing, replay and outage fallback", a
   await resume(page, 2);
   await expect(language).toHaveValue("en");
   await expect(language.locator("option")).toHaveCount(10);
-  await expect(page.getByText("Sarvam Bulbul")).toBeVisible();
+  const generate = button("Start AI narration · 0 LoopCredits");
+  await expect(generate).toBeVisible();
+  await button("Play podcast").click();
+  await button("Pause podcast").click();
+  expect(calls).toBe(0);
   await language.selectOption("bn");
   await expect(lines.first()).toContainText(/[\u0980-\u09ff]/);
   await expect(lines).toHaveCount(4);
   expect(calls).toBe(0);
+  await expect(lines.nth(2)).toBeDisabled();
+  await generate.click();
   await lines.nth(2).click();
   await expect(button("Pause podcast")).toBeVisible();
   await expect(page.getByRole("slider")).toHaveAttribute("max", "12");
@@ -109,7 +116,7 @@ test("language selector, on-demand Bulbul timing, replay and outage fallback", a
   await expect(page.getByText("Transcript only")).toBeVisible();
   await expect(button("Start practice")).toBeEnabled();
   await button("Switch to English").click();
-  await button("Play podcast").click();
+  await generate.click();
   await expect(page.getByText("Offline recording")).toBeVisible();
   await expect(page.locator("audio")).toHaveAttribute("src", /dsa-0\.mp3/);
   await expect(button("Pause podcast")).toBeVisible();

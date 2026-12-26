@@ -10,13 +10,13 @@ HunarLoop helps students and first-time professionals practise algorithms, machi
 
 After [starting the app](#run-locally), open [The 6:01 callback](http://127.0.0.1:3000/practice). You can try it without an account.
 
-1. Choose **Bengali (বাংলা)**, **Tamil (தமிழ்)** or another option in the practice language menu. Read Parthi’s ticket. The company has promised an SMS by 6 PM. Her bank has given no date for the ₹1,499 refund.
-2. Choose a sample that promises the money by 6 PM. With a Sarvam key configured, you can also record or type your own answer. Review the transcript before sending it.
-3. See how Parthi responds at 6:01 PM. Try again and explain exactly what the SMS will confirm. Compare the two responses.
+1. Choose **Bengali (বাংলা)**, **Tamil (தமிழ்)** or another option in the practice language menu. Read Aditi’s ticket. The company has promised an SMS by 6 PM. Her bank has given no date for the ₹1,499 refund.
+2. Choose a sample that promises the money by 6 PM. Signed-in learners can start a one-credit evaluation when the daily budget allows, then record or type their own answer. Review the transcript before sending it.
+3. See how Aditi responds at 6:01 PM. Try again and explain exactly what the SMS will confirm. Compare the two responses.
 
 The refund callback checks one commitment. For a full three-turn conversation, open [English Communication](http://127.0.0.1:3000/practice/communication) or [Bengali Sales](http://127.0.0.1:3000/practice/sales). These practice links work without signing in and leave course progress unchanged.
 
-Choose **Start call** and allow microphone access. The partner speaks first. When you see **Listening**, answer naturally. A pause of about 1.3 seconds sends your reply. After three replies, your **Readiness Gap Report** opens automatically. The mic is muted while the partner speaks. Use **Mute** to pause or **Manual mode** to review transcripts before submitting. If a reply reaches the 20-second limit, the app asks you to check the transcript. Live speech and replies use Sarvam credits.
+Guests can practise with guided examples for free. To use live mode, sign in, choose **Start call** for 3 LoopCredits and allow microphone access. The partner speaks first. When you see **Listening**, answer naturally. A pause of about 1.3 seconds sends your reply. After three replies, your **Readiness Gap Report** opens automatically. The mic is muted while the partner speaks. Use **Mute** to pause or **Manual mode** to review transcripts before submitting. If a reply reaches the 20-second limit, the app asks you to check the transcript. Live speech and replies use Sarvam credits.
 
 ## Language support
 
@@ -69,7 +69,7 @@ Coding tasks use interactive code examples and calculated previews. They do not 
 
 ### Voice practice
 
-Communication and Sales include three-turn calls. Parthi handles the first and third milestones and Sayan the second. The same person speaks throughout each call. In live mode, select **Start call**, record or type a reply and check the transcript before submitting it. In guided mode choose written samples. The guest refund demo supports the same ten languages as Sales and starts in the selected interface language.
+Communication and Sales include three-turn calls. Aditi handles the first and third milestones and Arjun the second. The same person speaks throughout each call. In live mode, select **Start call**, record or type a reply and check the transcript before submitting it. In guided mode choose written samples. The guest refund demo supports the same ten languages as Sales and starts in the selected interface language.
 
 The Readiness Gap Report shows examples from the learner's answers, suggested wording and a comparison with the prior score. The six weights are clarity (15), grammar (10), empathy (15), problem-solving (20), relevance (15) and task accuracy (25). Each criterion earns its weight times the fraction of the three turns meeting that check, rounded to the nearest point. A score of 60 unlocks the next activity. Guided mode uses authored examples and text checks. Neither mode rates pronunciation or delivery.
 
@@ -90,17 +90,30 @@ Use a test email and a unique password. This local version does not send verific
 
 The server stores local profiles, salted scrypt password hashes and session token digests in SQLite. On Windows the default file is `%LOCALAPPDATA%\HunarLoop\accounts.sqlite`. On other systems it defaults to `~/.local/share/HunarLoop/accounts.sqlite`. Set `HUNARLOOP_DATA_DIR` to use a different private folder outside the repository. Sessions use an HTTP-only cookie and expire after seven days. Logging out revokes the current session.
 
+### LoopCredits and the local admin dashboard
+
+Open the coin balance beside XP in **My path**. Each local account receives six welcome credits once. Local accounts do not verify email addresses. On each subsequent active day, up to three credits refill the free balance to nine. The mock checkout adds up to ten demo credits over the account's lifetime, including split claims. It never collects payment details. An administrator can grant each judge a one-time allowance of 30 separate credits.
+
+Guided practice, built-in exercises, podcast transcripts and existing recordings are free. **Skip for free** unlocks the next step without adding a score, XP or a completed badge. Return to a skipped activity and finish it to earn those rewards. Custom callback feedback costs one LoopCredit. A three-turn live call with a report costs three. An abandoned call releases its hold on exit or after 20 minutes of inactivity. Estimated provider usage still counts against the daily cap.
+
+1. Sign in using the account that should be the administrator and copy **Account ID** from the bottom of its wallet.
+2. Set `HUNARLOOP_ADMIN_ID` in your private `.env.local` to that exact ID and restart the local server. No account has admin access by default.
+3. While signed in, open the [Admin dashboard](http://127.0.0.1:3000/admin). Set a daily rupee limit and use **Save and enable** only when ready for real usage. The initial setting is **off**, with a ₹0 cap. **Stop new paid requests** blocks further metered requests. Already sent requests can finish.
+4. The cap and reports use India time. Estimates exclude GST and use [Sarvam pay-as-you-go prices](https://docs.sarvam.ai/api/getting-started/pricing). Review `src/server/meter.ts` if rates change. Costs are reserved before sending and adjusted when token counts are returned. Unknown usage keeps the conservative reservation. Check provider billing for actual costs.
+
+Credits, controls and usage estimates persist in `credits.sqlite` in the local data folder. The dashboard lists opaque account IDs, usage totals and the latest 40 wallet entries per account. Keep this database with the corresponding accounts database when backing up.
+
 ### Enable Bulbul podcasts and live practice
 
 1. If `.env.local` does not exist, copy `.env.example` to `.env.local` in the root.
 2. Set `SARVAM_API_KEY` in that local file. Keep this value private. Do not prefix it with `NEXT_PUBLIC_`.
-3. Restart the local server and reload the page. A configured key enables Bulbul narration and the live callback controls. Provider requests consume credits.
-4. For a podcast, open the headphones activity, select a spoken language and press Play. Selecting a transcript line starts from that speaker.
+3. Restart the local server and reload the page. An administrator must also enable the daily budget. Only server-side requests use this key.
+4. For podcasts, press Play to hear a cached or bundled recording. Select **Start AI narration** to generate new audio within the administrator's shared budget for zero learner credits. Selecting a transcript line starts from that speaker.
 5. For the live callback, tap the speaker to hear the question, record up to 20 seconds or type instead. Check and edit the transcript before sending. Try changing your promise and compare the callback.
 
 ### Podcast playback and caching
 
-Opening the player and changing languages only load the transcript and availability. The first play requests up to four short WAV clips using two [Bulbul v4 Flash voices](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices). The server sends only authored dialogue and voice settings to Sarvam. It balances the clips, varies pauses and saves the finished audio with its transcript timings. Every learner who has unlocked that lesson can replay the same spoken language without another Sarvam request, even after a server restart.
+Opening the player and changing languages only load the transcript and availability. Explicit first-time AI narration requests up to four short WAV clips using two [Bulbul v4 Flash voices](https://docs.sarvam.ai/api/api-guides-tutorials/text-to-speech/voices). The server sends only authored dialogue and voice settings to Sarvam. It balances the clips, varies pauses and saves the finished audio with its transcript timings. Every learner who has unlocked that lesson can replay the same spoken language without another Sarvam request, even after a server restart.
 
 The server keeps the finished episodes in `podcasts/cache.sqlite` and the individual WAV clips alongside it in the local data directory. Keep this folder on persistent storage. Accounts and server processes using the same directory share recordings. Separate installations have independent caches. The cache contains only lesson audio and timing data. Each learner's progress stays separate.
 
@@ -122,13 +135,11 @@ npm run test:e2e
 
 The browser suite runs an isolated production server on port 3137. It uses installed Chrome on Windows. Elsewhere install Playwright Chromium or set `PLAYWRIGHT_CHANNEL` to a compatible installed channel. These automated checks use synthetic audio and mocked provider responses.
 
-### Optional metered benchmark
-
-With live practice running on port 3000, run `npm run benchmark -- --live --count=1` for a single synthetic round trip. Increase to 10 for the bilingual set after checking your available credits. Each case uses Bulbul twice, once for the synthetic input and once for playback, plus transcription, dialogue and classification. The command reports timing, errors and agreement with the fixture labels. Listen on a real device separately to judge pronunciation and conversational pacing.
+The old direct-to-provider live benchmark is disabled so it cannot spend outside the shared budget.
 
 ## Scope and privacy
 
-The app runs on loopback only. The practice API limits requests to 36 new operations per minute per running process. This local safeguard is not a multi-user quota. Do not expose the development server to the internet.
+The app runs on loopback only. The daily budget applies across all accounts, including mock and judge balances. Do not expose the development server to the internet.
 
 Live audio and confirmed answers are processed by Sarvam. Use fictional details. The app does not write microphone recordings to storage. For retries and playback, short-lived in-memory records hold recent results and approved reply text. Expired records are removed on subsequent requests or server shutdown. The sample path is entirely local. Practice results are self-study checkpoints. The browser checks answers for the built-in challenges and the server tracks lesson order and completion.
 

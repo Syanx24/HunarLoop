@@ -22,10 +22,14 @@ export type RoleCriterion = {
   checks?: number;
 };
 
+export function practicePartner(lesson: number) {
+  return lesson === 2 || lesson === 3 ? "Arjun" : "Aditi";
+}
+
 export type RoleState = {
   id: string;
   live: boolean;
-  partner: "Parthi" | "Sayan";
+  partner: ReturnType<typeof practicePartner>;
   mood: "neutral" | "interested" | "skeptical" | "satisfied";
   goal: string;
   turns: { prompt: string; answer?: string }[];

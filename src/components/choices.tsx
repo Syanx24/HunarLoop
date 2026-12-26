@@ -1,5 +1,5 @@
 import { Check, Languages, type LucideIcon } from "lucide-react";
-import { allowedLanguages, type Profile, type Skill } from "@/lib/profile";
+import { allowedLanguages, spokenLanguages, type Profile, type Skill, type SpokenLanguage } from "@/lib/profile";
 import { SkillArt, skillCards, languageNames } from "./skills";
 import { useLocale } from "./locale";
 import { onboardingText } from "@/lib/entry-onboarding";
@@ -116,6 +116,32 @@ export function firstLanguage(skill?: Skill) {
   if (skill && allowedLanguages[skill].length === 1)
     return allowedLanguages[skill][0];
 }
+export function AppLanguageChoices({
+  value,
+  onChange,
+}: {
+  value: SpokenLanguage;
+  onChange: (language: SpokenLanguage) => void;
+}) {
+  const { t } = useLocale();
+  return (
+    <div className="schedule schedule-display">
+      <Choices
+        compact
+        label={t("App language")}
+        icon={Languages}
+        value={value}
+        items={spokenLanguages.map((id) => ({
+          id,
+          label: languageNames[id],
+          native: native[id],
+        }))}
+        select={onChange}
+      />
+    </div>
+  );
+}
+
 export function LanguagePicker({
   skill,
   value,

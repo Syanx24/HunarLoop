@@ -27,7 +27,7 @@ import {
   type Preferences,
 } from "./choices";
 import { skillCards } from "./skills";
-import { LanguagePicker as AppLanguagePicker, useLocale } from "./locale";
+import { useLocale } from "./locale";
 import { accountIssue, onboardingText, type AccountIssue } from "@/lib/entry-onboarding";
 import styles from "./entry.module.css";
 
@@ -40,7 +40,6 @@ export function Onboarding({
 }) {
   const { locale } = useLocale();
   const t = onboardingText[locale];
-  const steps = [t.account, t.about, t.goal, t.skill, t.path];
   const roles = [
     { id: "student", label: t.roles[0], icon: BookOpen },
     { id: "graduate", label: t.roles[1], icon: GraduationCap },
@@ -67,6 +66,7 @@ export function Onboarding({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<AccountIssue>();
   const heading = useRef<HTMLHeadingElement>(null);
+  const steps = [t.account, t.about, t.goal, t.skill, ...(skill === "communication" ? [] : [t.path])];
   const [label, title, hint] = steps[step];
   const last = step === steps.length - 1;
   const ready = [true, role, goal, skill, prefs.language][step];
@@ -130,7 +130,6 @@ export function Onboarding({
         <div className="site-bar wrap">
           <Brand />
           <div className="access">
-            <AppLanguagePicker />
             <Link className="nav-link" href={login ? "/signup" : "/login"}>
               {login ? t.signup : t.login}
               <ArrowRight size={17} aria-hidden />
@@ -184,14 +183,14 @@ export function Onboarding({
               <h1 tabIndex={-1} ref={heading}>
                 {login
                   ? t.welcome
-                  : last
+                  : step === 4
                     ? skillCards(locale).find((item) => item.id === skill)?.name
                     : title}
               </h1>
               <p>
                 {login
                   ? t.loginHint
-                  : last && firstLanguage(skill)
+                  : step === 4 && firstLanguage(skill)
                     ? t.ready
                     : hint}
               </p>
@@ -279,7 +278,7 @@ export function Onboarding({
                   }}
                 />
               )}
-              {last && skill && (
+              {step === 4 && skill && (
                 <LanguagePicker
                   skill={skill}
                   value={prefs}

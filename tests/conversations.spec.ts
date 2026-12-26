@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
 import { collectReward, expectPath, mini, resume, seedSteps } from "./activity-flow";
-import { allowedLanguages } from "../src/lib/profile";
+import { spokenLanguages, type SpokenLanguage } from "../src/lib/profile";
+import { translate } from "../src/lib/interface-copy";
+import { callText } from "../src/lib/roleplay-copy";
 
 async function select(
   page: Page,
@@ -41,23 +43,23 @@ async function snapshot(page: Page, file: string) {
   ).toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
-async function expectComplete(page: Page) {
-  await expectPath(page, 24);
-  await expect(page.getByRole("heading", { name: "Path complete!" })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Practise again" })).toBeVisible();
+async function expectComplete(page: Page, locale: SpokenLanguage = "en") {
+  await expectPath(page, 24, locale);
+  await expect(page.getByRole("heading", { name: translate(locale, "Path complete!") })).toBeVisible();
+  await expect(page.getByRole("button", { name: translate(locale, "Practise again") })).toBeVisible();
   await expect(page.getByText("330 XP", { exact: true })).toBeVisible();
 }
 
 // Playwright starts a separate server without a Sarvam key. Every guided
 // sample follows the real three-turn route and the same grading rules.
-async function guidedCall(page: Page, step: number, failFirst = false) {
+async function guidedCall(page: Page, step: number, locale: SpokenLanguage = "en", failFirst = false) {
   const scene = page.locator("[data-roleplay]");
   const report = page.locator("[data-role-report]");
-  await page.getByRole("button", { name: "Start call" }).click();
+  await scene.locator("[data-role-guided]").click();
   for (const fail of failFirst ? [true, false] : [false]) {
     for (let i = 1; i <= 3; i++) {
       await expect(scene.getByText(i + " / 3", { exact: true })).toBeVisible();
-      await expect(scene.getByText("Guided practice")).toBeVisible();
+      await expect(scene.getByText(callText[locale].offline)).toBeVisible();
       const samples = scene.locator("details[open] button");
       if (step === 11 && i === 2) {
         await expect(samples.first()).toContainText("status SMS");
@@ -70,12 +72,12 @@ async function guidedCall(page: Page, step: number, failFirst = false) {
     );
     await expect(report.locator("progress")).toHaveCount(6);
     if (fail) {
-      await expect(report.getByRole("button", { name: "Finish lesson" })).toHaveCount(0);
-      await report.getByRole("button", { name: "Try again" }).click();
+      await expect(report.getByRole("button", { name: translate(locale, "Finish lesson") })).toHaveCount(0);
+      await report.getByRole("button", { name: translate(locale, "Try again") }).click();
     }
   }
-  await report.getByRole("button", { name: "Finish lesson" }).click();
-  if (step % 8 === 7) await collectReward(page, step);
+  await report.getByRole("button", { name: translate(locale, "Finish lesson") }).click();
+  if (step % 8 === 7) await collectReward(page, step, locale);
 }
 
 test("English communication completes 24 activities including a callback retry", async ({ page }) => {
@@ -109,7 +111,7 @@ test("English communication completes 24 activities including a callback retry",
       await button("Back to my path").click();
       await resume(page, start + 4);
     } else {
-      await guidedCall(page, start + 3, true);
+      await guidedCall(page, start + 3, "en", true);
     }
     await mini(page, start + 4, [2, 0, 1]);
     await mini(page, start + 5, [stage]);
@@ -129,12 +131,13 @@ test("sales opens all ten localizations and progresses independently in Bengali"
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 360, height: 800 });
   const titles = new Set<string>();
-  const languages = allowedLanguages.sales;
+  const languages = spokenLanguages;
   expect(languages).toHaveLength(10);
   for (const language of languages) {
     await select(page, "sales", language, language === languages[0]);
     await seedSteps(page, "sales", language, 0, 3);
-    await resume(page, 3);
+    await resume(page, 3, language);
+    await expect(page.getByRole("button", { name: translate(language, "My path") })).toBeVisible();
     await expect(page.locator('[data-sales-lesson="0"]')).toBeVisible();
     const title = await page.getByRole("heading", { level: 1 }).innerText();
     titles.add(title);
@@ -145,16 +148,17 @@ test("sales opens all ten localizations and progresses independently in Bengali"
   for (const [index, correct] of [0, 2, 1, 2, 0, 1].entries()) {
     const start = index * 4;
     if (index === 0) {
-      await resume(page, 3);
+      await resume(page, 3, "bn");
     } else if (index % 2 === 0) {
-      await resume(page, start);
-      await mini(page, start);
-      await mini(page, start + 1, [(index + 1) % 3]);
-      await page.getByRole("button", { name: "Start practice" }).click();
+      await resume(page, start, "bn");
+      await mini(page, start, [], "bn");
+      await mini(page, start + 1, [(index + 1) % 3], "bn");
+      await expect(page.locator('ol button span[lang="bn"]').first()).toContainText(/[\u0980-\u09ff]/u);
+      await page.getByRole("button", { name: translate("bn", "Start practice") }).click();
     } else {
-      await resume(page, start);
-      await mini(page, start, [[2, 0], [0, 1], [1, 2]][Math.floor(index / 2)]);
-      await mini(page, start + 1, [(index + 1) % 3]);
+      await resume(page, start, "bn");
+      await mini(page, start, [[2, 0], [0, 1], [1, 2]][Math.floor(index / 2)], "bn");
+      await mini(page, start + 1, [(index + 1) % 3], "bn");
     }
     const screen = page.locator('[data-sales-lesson="' + index + '"]');
     await expect(screen).toHaveAttribute("lang", "bn");
@@ -168,13 +172,13 @@ test("sales opens all ten localizations and progresses independently in Bengali"
     await snapshot(page, "feedback-bn-" + index);
     await screen.locator("button.filled").click();
     if (index % 2) {
-      await resume(page, start + 3);
-      await guidedCall(page, start + 3);
+      await resume(page, start + 3, "bn");
+      await guidedCall(page, start + 3, "bn");
     }
   }
-  await expectComplete(page);
+  await expectComplete(page, "bn");
   await select(page, "sales", "en");
   await expectPath(page, 3);
   await select(page, "sales", "bn");
-  await expectComplete(page);
+  await expectComplete(page, "bn");
 });

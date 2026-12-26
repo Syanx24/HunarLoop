@@ -1,3 +1,49 @@
+.landingHeader {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+}
+.landingHeader[data-scrolled] {
+  background: rgb(255 255 234 / 83%);
+  backdrop-filter: blur(16px) saturate(125%);
+  box-shadow: 0 1px 0 #211d1910, 0 5px 20px #37271207;
+}
+.page :global(.landing-main) > section[id] {
+  scroll-margin-top: var(--bar-height, 88px);
+}
+.sections {
+  position: relative;
+  text-align: center;
+}
+.sections > button:hover {
+  color: var(--pine);
+}
+.sections::after {
+  content: "";
+  position: absolute;
+  /* Keep the last hovered underline in bounds after a resize or locale change. */
+  left: clamp(0px, var(--line-x, 0px), 100% - var(--line-width, 0px));
+  bottom: -5px;
+  width: min(100%, var(--line-width, 0px));
+  height: 3px;
+  background: var(--rust);
+  border-radius: 3px;
+  opacity: 0;
+  pointer-events: none;
+}
+.sections[data-highlight]::after {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .landingHeader {
+    transition: background-color 220ms ease, box-shadow 220ms ease;
+  }
+  .sections::after {
+    --slide: 300ms cubic-bezier(.32, 0, .2, 1);
+    transition: left var(--slide), width var(--slide), opacity 150ms ease;
+  }
+}
+
 .page :global(.access) {
   gap: clamp(12px, 1.6vw, 22px);
 }
@@ -38,9 +84,26 @@
   max-width: 100%;
 }
 
-@media (max-width: 1060px) {
-  .page :global(.site-bar) nav {
-    display: none;
+@media (max-width: 1180px) {
+  .landingHeader :global(.site-bar) {
+    flex-wrap: wrap;
+    padding-block: 12px 14px;
+  }
+  .page .landingHeader :global(.site-bar) nav {
+    display: flex;
+    order: 1;
+    width: 100%;
+    justify-content: center;
+    gap: clamp(8px, 3vw, 40px);
+    font-size: clamp(13px, 3.75vw, 16px);
+  }
+  .sections :is(a, button) {
+    min-width: 0;
+    overflow-wrap: anywhere;
+    padding-block: 3px;
+  }
+  .sections::after {
+    bottom: 0;
   }
 }
 
@@ -98,12 +161,12 @@
 }
 
 @media (max-width: 355px) {
-  .page :global(.site-bar) :global(.logo) span {
+  .landingHeader :global(.site-bar) :global(.logo) span {
     display: none;
   }
 }
 @media (max-width: 480px) {
-  .page:not([data-entry-locale="en"]) :global(.site-bar):has(:global(.access)) :global(.logo) span {
+  .page:not([data-entry-locale="en"]) .landingHeader :global(.logo) span {
     display: none;
   }
 }

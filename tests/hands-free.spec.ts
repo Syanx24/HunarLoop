@@ -1,5 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import type { RoleState } from "../src/lib/roleplay";
+import { mockVoiceWallet } from "./voice-credit-fixture";
 
 const scripts = {
   communication: {
@@ -82,6 +83,7 @@ function promptAudio() {
 async function start(page: Page, skill: keyof typeof scripts) {
   const status = await page.request.get("/api/practice");
   expect((await status.json()).live).toBe(false);
+  await mockVoiceWallet(page);
   await installMic(page);
   const { language, prompts, replies } = scripts[skill];
   const sent: string[] = [];
@@ -96,6 +98,8 @@ async function start(page: Page, skill: keyof typeof scripts) {
     }
     const input = request.postDataJSON();
     expect(input).toMatchObject({ skill, language });
+    if (input.kind === "start") expect(input).toMatchObject({ live: true, requestId: expect.any(String) });
+    if (input.kind === "end") return route.fulfill({ json: { ended: true } });
     if (input.kind === "voice") {
       voices.push(input.turn);
       return route.fulfill({ contentType: "audio/wav", body: promptAudio() });
@@ -105,7 +109,7 @@ async function start(page: Page, skill: keyof typeof scripts) {
       sent.push(input.text);
     }
     const state: RoleState = {
-      id: "mock-call", live: true, partner: "Parthi", mood: "interested", samples: [],
+      id: "mock-call", live: true, partner: "Aditi", mood: "interested", samples: [],
       goal: prompts[0],
       turns: prompts.slice(0, sent.length + 1).map((prompt, i) => ({ prompt, answer: sent[i] })),
     };
@@ -120,7 +124,7 @@ async function start(page: Page, skill: keyof typeof scripts) {
     await route.fulfill({ json: state });
   });
   await page.goto("/practice/" + skill);
-  await page.getByRole("button", { name: "Start call", exact: true }).click();
+  await page.getByRole("button", { name: "Start call · 3 LoopCredits", exact: true }).click();
   return { sent, voices, uploads };
 }
 
@@ -164,7 +168,7 @@ test("mute and hang-up discard unsent speech", async ({ page }) => {
   await button("Unmute").click();
   await speak(page);
   await button("End call").click();
-  await expect(button("Start call")).toBeVisible();
+  await expect(button("Start call · 3 LoopCredits")).toBeVisible();
   expect(await page.evaluate(() => (window as MicWindow).callMic.tracks[0].readyState)).toBe("ended");
   expect(uploads).toEqual([]);
   expect(sent).toEqual([]);

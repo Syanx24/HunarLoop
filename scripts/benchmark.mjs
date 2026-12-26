@@ -1,4 +1,5 @@
-// Manual, metered test. Only fictional responses go to Sarvam. Audio stays in memory.
+// The historical fixture generator calls Sarvam outside the app's spend guard.
+// Keep its live entry point disabled until fixtures can use the shared budget.
 import { loadEnvFile } from "node:process";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -236,9 +237,11 @@ async function run() {
   if (failed || matched !== assessed) process.exitCode = 1;
 }
 
-run().catch(() => {
+if (process.argv.slice(2).includes("--live")) {
   console.error(
-    "Benchmark setup failed. Check Node 24, the project directory and .env.local.",
+    "Live benchmark disabled. Fixture synthesis bypasses the LoopCredits daily limit. Run npm test for offline checks.",
   );
   process.exitCode = 1;
-});
+} else {
+  await run();
+}

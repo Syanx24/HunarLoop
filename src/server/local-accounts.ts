@@ -6,7 +6,7 @@ import { dataDirectory } from "./data-directory";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { activityCount, position } from "@/lib/profile";
+import { activityCount, position, isVoiceStep, milestoneSize } from "@/lib/profile";
 import { createJourney, withJourney, recordActivity } from "./progress";
 import {
   allowedLanguages,
@@ -57,7 +57,7 @@ const action = z.discriminatedUnion("action", [
     action: z.literal("activity"),
     ...track,
     step: z.int().min(0).lt(activityCount),
-    result: z.enum(["pass", "miss"]),
+    result: z.enum(["pass", "miss", "skip"]),
     score: z.int().min(0).max(100).optional(),
   }).refine(validTrack),
   z
@@ -104,13 +104,13 @@ function openAccounts() {
 
 function migrate(db: DatabaseSync) {
   const version = () => db.prepare("PRAGMA user_version").get()?.user_version;
-  if (version() === 3) return;
+  if (version() === 4) return;
 
   transaction(db, () => {
     // Another tab may have finished upgrading while we acquired the lock.
     const previous = version();
-    if (previous === 3) return;
-    if (previous === 2) return createJourney(db);
+    if (previous === 4) return;
+    if (previous === 2 || previous === 3) return createJourney(db);
     if (previous !== 0 && previous !== 1)
       throw new Error("Unsupported account database version.");
 
@@ -217,6 +217,23 @@ function readProfile(db: DatabaseSync, key: Buffer | null): Profile | null {
   return row ? withJourney(db, profile.parse(row)) : null;
 }
 
+// Use an opaque identifier derived from a random per-account salt. A new signup
+// cannot impersonate an administrator by entering an unverified email address.
+export function creditAccounts(email?: string): string[] {
+  const db = openAccounts();
+  try {
+    const rows = email === undefined
+      ? db.prepare("SELECT salt FROM accounts ORDER BY rowid").all()
+      : db.prepare("SELECT salt FROM accounts WHERE email = ?").all(email);
+    return rows.map(({salt}) => {
+      if (!(salt instanceof Uint8Array)) throw new Error("Invalid account.");
+      return createHash("sha256").update("hunarloop-wallet:").update(salt).digest("hex").slice(0, 32);
+    });
+  } finally {
+    db.close();
+  }
+}
+
 export function currentProfile(token?: string): Profile | null {
   const key = digest(token);
   if (!key) return null;
@@ -282,6 +299,11 @@ export async function changeAccount(
         if (input.action === "activity") {
           if (input.step > position(current))
             throw new AccountError(409, "Complete the previous activity first.");
+          if (input.result === "skip") {
+            if (input.score !== undefined || (input.step % milestoneSize !== 2 && !isVoiceStep(skill, input.step)))
+              throw new AccountError(422, "Only optional audio and live activities can be skipped.");
+            if (input.step < position(current)) return { profile: current };
+          }
           recordActivity(db, current, input);
           return { profile: readProfile(db, oldKey) };
         }

@@ -9,7 +9,7 @@ import { htmlLanguage } from "../src/lib/languages";
 async function loadExample(page: Page) {
   await page.goto("/practice");
   await expect(
-    page.getByRole("button", { name: "Enable live voice" }),
+    page.getByRole("link", { name: /Sign in for AI feedback/ }),
   ).toBeVisible();
   await expect(page.getByRole("combobox")).toHaveCount(1);
   await expect(page.getByRole("img")).toHaveJSProperty("complete", true, {
@@ -74,13 +74,34 @@ for (const width of [360, 768, 1024, 1366]) {
       path: info.outputPath("sample.png"),
       fullPage: true,
     });
-    await page.getByRole("button", { name: "Enable live voice" }).click();
-    await page
-      .getByRole("button", { name: "Check connection settings" })
-      .click();
-    await expect(
-      page.getByRole("dialog").getByText(/No key detected/),
-    ).toBeVisible();
+    await expect(page.getByRole("link", { name: /Sign in for AI feedback/ })).toHaveAttribute("href", "/login");
+    await expect(page.getByRole("button", { name: "Start recording" })).toHaveCount(0);
+  });
+}
+
+async function withWallet(page: Page, enabled = true, balance = 6) {
+  await page.route("**/api/account/credits", route => route.fulfill({
+    json: {
+      id: "test-only", admin: false,
+      wallet: { balance, enabled, free: balance, mock: 0, judge: 0, remaining: 10, history: [], consumed: 0 },
+    },
+  }));
+  await page.goto("/practice");
+}
+
+for (const [enabled, balance] of [[true, 6], [true, 0], [false, 6]] as const) {
+  test("free skip and samples use no provider or wallet POST, enabled " + enabled + " balance " + balance, async ({page}) => {
+    let posts = 0;
+    page.on("request", req => { if (req.method() === "POST") posts++; });
+    await page.route("**/api/practice", route => route.fulfill({ json: { live: true } }));
+    await withWallet(page, enabled, balance);
+    const start = page.getByRole("button", { name: "Start · 1 LoopCredit" });
+    await expect(start).toBeVisible();
+    await expect(start).toBeEnabled({enabled: enabled && balance > 0});
+    await page.getByRole("button", { name: "Skip to free samples" }).click();
+    await page.getByRole("button", { name: /your money back/ }).click();
+    await expect(page.getByText("An unconfirmed promise")).toBeVisible();
+    expect(posts).toBe(0);
   });
 }
 
@@ -108,7 +129,8 @@ test("microphone denial allows a typed answer and playback failure keeps the tex
       },
     });
   });
-  await page.goto("/practice");
+  await withWallet(page);
+  await page.getByRole("button", { name: "Start · 1 LoopCredit" }).click();
   await expect(
     page.getByRole("button", { name: "Start recording" }),
   ).toBeVisible();
@@ -131,9 +153,12 @@ test("a synthetic recording can be reviewed, edited and sent", async ({
   await installSyntheticMic(page);
   let sentText = "";
   let wav = false;
+  const attempts = new Set<string>();
   await page.route("**/api/practice", (route) => {
     const req = route.request();
     if (req.method() === "GET") return route.fulfill({ json: { live: true } });
+    expect(req.headers()["x-loopcredit-action"]).toBe("evaluation");
+    attempts.add(req.headers()["idempotency-key"]);
     if (req.headers()["content-type"].startsWith("multipart/")) {
       const body = req.postDataBuffer();
       wav = !!body?.includes("RIFF") && body.includes("WAVEfmt ");
@@ -149,7 +174,8 @@ test("a synthetic recording can be reviewed, edited and sent", async ({
       },
     });
   });
-  await page.goto("/practice");
+  await withWallet(page);
+  await page.getByRole("button", { name: "Start · 1 LoopCredit" }).click();
   await page.getByRole("button", { name: "Start recording" }).click();
   await expect(page.getByText("0:01 / 0:20")).toBeVisible();
   await page.getByRole("button", { name: "Stop recording" }).click();
@@ -165,9 +191,10 @@ test("a synthetic recording can be reviewed, edited and sent", async ({
   await page.getByRole("button", { name: "Send reply" }).click();
   await expect(page.getByText("Good correction.")).toBeVisible();
   expect(sentText).toBe(corrected);
+  expect(attempts.size).toBe(1);
 });
 
-test("server disables paid operations without configuration", async ({
+test("server rejects paid operations without an authenticated account", async ({
   request,
   baseURL,
 }) => {
@@ -175,7 +202,7 @@ test("server disables paid operations without configuration", async ({
     headers: { Origin: baseURL! },
     data: { kind: "answer", language: "en", text: "Hello" },
   });
-  expect(r.status()).toBe(503);
+  expect(r.status()).toBe(401);
   expect(
     (
       await request.post("/api/practice", {

@@ -1,7 +1,9 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { lessonCount, spokenLanguages } from "@/lib/profile";
-import { currentProfile } from "@/server/local-accounts";
+import { currentProfile, creditAccounts } from "@/server/local-accounts";
+import { recordSavings, spendEnabled } from "@/server/credits";
+import { speechCost, withSpend } from "@/server/meter";
 import { cookieName, local, headers } from "@/server/local-request";
 import {
   isCached,
@@ -17,6 +19,7 @@ const input = z.strictObject({
   language: z.string().min(1).max(10),
   lesson: z.int().min(0).lt(lessonCount),
   spoken: z.enum(spokenLanguages),
+  generate: z.boolean().optional(),
 });
 function error(status: number, message: string) {
   return Response.json({ error: message }, { status, headers });
@@ -53,6 +56,8 @@ async function podcast(request: NextRequest) {
     if (!parsed.success)
       return error(400, "Choose a lesson and a podcast language.");
     const { skill, language, lesson, spoken } = parsed.data;
+    if (skill === "communication" && spoken !== "en")
+      return error(400, "Communication podcasts are in English.");
     if (
       profile.skill !== skill ||
       profile.language !== language ||
@@ -63,18 +68,29 @@ async function podcast(request: NextRequest) {
     // Only authored dialogue leaves the server. The caller cannot supply text,
     // voices, an arbitrary model or a remote audio URL.
     const turns = podcastTurns(skill, lesson, spoken);
+    const cached = await isCached(turns);
     if (preview) {
-      const cached = await isCached(turns);
       return Response.json(
         {
           lines: turns.map((t) => t.text),
-          available: cached || configured(),
+          available: cached || (configured() && spendEnabled()),
           cached,
         },
         { headers },
       );
     }
-    const { audio, cues, duration } = await renderPodcast(turns);
+    if (!cached && !parsed.data.generate)
+      return error(409, "Choose Start to generate this podcast.");
+    const { audio, cues, duration } = cached
+      ? await renderPodcast(turns)
+      : await withSpend({userId:creditAccounts(profile.email)[0], feature:"podcast"}, () => renderPodcast(turns));
+    if (cached) {
+      try {
+        recordSavings(turns.reduce((sum, turn) => sum + speechCost(turn.text), 0));
+      } catch {
+        // A metrics failure should never interrupt free cached listening.
+      }
+    }
     return new Response(new Uint8Array(audio), {
       headers: {
         ...headers,

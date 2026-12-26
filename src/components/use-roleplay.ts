@@ -4,6 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createSpeechEndpoint } from "@/lib/speech-endpoint";
 import { CallInput, startCapture, type Capture } from "@/lib/capture";
 import type { RolePath, RoleState } from "@/lib/roleplay";
+import { refreshCredits } from "./use-credits";
 
 type Stage = "idle" | "opening" | "speaking" | "ready" | "permission" |
   "listening" | "transcribe" | "thinking" | "buffering";
@@ -45,6 +46,8 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
   const active = useRef<AbortController | null>(null);
   // Only partner speech is retained, scoped to this call and tab.
   const clips = useRef(new Map<number, string>());
+  const startKey = useRef<string | null>(null);
+  const releaseHold = useRef<(() => void) | null>(null);
 
   const [mode, setMode] = useState<"auto" | "muted" | "manual">("auto");
   const [pause, setPause] = useState(false);
@@ -82,6 +85,8 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
   }
 
   function end() {
+    releaseHold.current?.();
+    startKey.current = null;
     interrupt();
     releaseInput();
     clearClips();
@@ -115,6 +120,7 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
     const player = audio.current;
     const urls = clips.current;
     const release = () => {
+      releaseHold.current?.();
       active.current?.abort();
       window.clearInterval(timer.current);
       mic.current?.cancel();
@@ -171,13 +177,14 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
     }
   }
 
-  async function advance(text?: string, sample = false) {
-    const start = text === undefined || !call;
+  async function advance(text?: string, sample = false, live = false) {
+    const start = text === undefined;
+    if ((!start && !call) || (start && stage === "opening")) return;
     const signal = begin(start ? "opening" : "thinking");
     if (start) {
       releaseInput();
       // Prepare Web Audio in the click gesture. No permission request for guided sessions.
-      input.current = new CallInput();
+      if (live) input.current = new CallInput();
       setCall(undefined);
       setMode("auto");
       setDraft(undefined);
@@ -185,11 +192,28 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
     }
     setPendingText(text ?? "");
     try {
-      const request = start
-        ? { ...path, kind: "start" }
+      const request = start || !call
+        ? { ...path, kind: "start", live,
+            requestId: live ? (startKey.current ??= crypto.randomUUID()) : undefined }
         : { ...path, kind: "reply", id: call.id, turn: call.turns.length - 1, text, sample };
       const state: RoleState = await (await send(endpoint, request, signal)).json();
+      if (start && live && state.live && !state.report) {
+        // End, navigation and page close all return a pending hold. The
+        // durable ledger also expires it if the device loses connectivity.
+        releaseHold.current = () => {
+          releaseHold.current = null;
+          void fetch(endpoint, {
+            method: "POST", keepalive: true,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ ...path, kind: "end", id: state.id }),
+          }).catch(() => {}).finally(refreshCredits);
+        };
+        if (signal.aborted) return releaseHold.current();
+      }
       if (signal.aborted) return;
+      if (state.report || !state.live) releaseHold.current = null;
+      if (live || (call?.live && (!state.live || state.report))) refreshCredits();
+      if (start) startKey.current = null;
       setCall(state);
       setPendingText("");
       setDraft(undefined);
@@ -219,6 +243,7 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
       if (!signal.aborted) void play(state, unavailable);
     } catch (err) {
       if (signal.aborted) return;
+      if (start && live) refreshCredits();
       if (!sample && text) setDraft(text);
       setPendingText("");
       recover(err, "connection");
@@ -322,7 +347,8 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
 
   return {
     audio, call, stage, warning, draft, seconds, volume, pause, mode, pendingText,
-    setDraft, advance, interrupt, listen, stop, play, playbackFinished,
+    setDraft, advance, startLive: () => advance(undefined, false, true),
+    interrupt, listen, stop, play, playbackFinished,
     mute, resume, manual, end,
   };
 }

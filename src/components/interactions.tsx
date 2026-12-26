@@ -57,10 +57,22 @@ export function Interactions() {
         if (e.target === group) group.remove();
       });
     }
+    // Some touch browsers defer :active until the finger lifts.
+    let pressedBack: Element | null = null;
+    function releaseBack() {
+      pressedBack?.removeAttribute("data-pressed");
+      pressedBack = null;
+    }
+    function pressBack(event: PointerEvent) {
+      if (event.pointerType === "mouse" || !event.isPrimary || !(event.target instanceof Element)) return;
+      releaseBack();
+      pressedBack = event.target.closest(".round-back:not(:disabled), .back-link:enabled");
+      pressedBack?.setAttribute("data-pressed", "");
+    }
     function click(event: MouseEvent) {
       if (!(event.target instanceof Element)) return;
       const target = event.target.closest("button:enabled, a[href], summary");
-      if (!target || event.button !== 0 || event.metaKey || event.ctrlKey)
+      if (!target || target.matches(".logo, .site-bar nav a, .round-back, .back-link") || event.button !== 0 || event.metaKey || event.ctrlKey)
         return;
       burst(target, target.matches(".pill,.filled,.skill-card,.mic"));
     }
@@ -71,10 +83,19 @@ export function Interactions() {
       else if (target instanceof HTMLSelectElement)
         burst(target.closest("label") ?? target, false);
     }
+    document.addEventListener("pointerdown", pressBack, true);
+    document.addEventListener("pointerup", releaseBack, true);
+    document.addEventListener("pointercancel", releaseBack, true);
+    window.addEventListener("blur", releaseBack);
     document.addEventListener("click", click, true);
     document.addEventListener("change", change, true);
     preference.addEventListener("change", clear);
     return () => {
+      releaseBack();
+      document.removeEventListener("pointerdown", pressBack, true);
+      document.removeEventListener("pointerup", releaseBack, true);
+      document.removeEventListener("pointercancel", releaseBack, true);
+      window.removeEventListener("blur", releaseBack);
       document.removeEventListener("click", click, true);
       document.removeEventListener("change", change, true);
       preference.removeEventListener("change", clear);

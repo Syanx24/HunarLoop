@@ -86,7 +86,7 @@ describe("local accounts", () => {
     const setCookie = res.headers.get("set-cookie")!;
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/SameSite=strict/i);
-    expect(setCookie).toContain("Path=/api/account");
+    expect(setCookie).toMatch(/Path=\/api(?:;|$)/);
     const cookie = setCookie.split(";")[0];
     expect(await get(cookie).json()).toEqual({ profile });
     const file = readFileSync(join(directory, "accounts.sqlite"));

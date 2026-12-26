@@ -4,6 +4,7 @@ import { examples } from "@/lib/scenario";
 import { spokenLanguages } from "@/lib/profile";
 
 vi.mock("server-only", () => ({}));
+vi.mock("./meter", () => ({ reserveRequest: () => () => {} }));
 
 const send = vi.fn<typeof fetch>();
 beforeEach(() => {

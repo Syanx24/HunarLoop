@@ -1,0 +1,116 @@
+.screen {
+  display: grid;
+  min-height: 100dvh;
+  place-content: center;
+  justify-items: center;
+  gap: 12px;
+}
+
+.loading {
+  flex-shrink: 0;
+}
+
+button .loading {
+  background: var(--ivory);
+  border-radius: 50%;
+  padding: 2px;
+}
+
+.word {
+  position: relative;
+  white-space: nowrap;
+}
+
+.brand .word .thread {
+  position: absolute;
+  top: 50%;
+  left: calc(-.4em - 1px);
+  transform: translateY(-50%);
+  width: calc(100% + .4em + 1px);
+  height: 1.34em;
+  pointer-events: none;
+  overflow: visible;
+  visibility: hidden;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .brand[data-drawing="word"] {
+    --cycle: 1.8s;
+    --trace-delay: 1.04s;
+  }
+
+  .brand[data-drawing="word"] .word > span {
+    background: linear-gradient(90deg, var(--teal) 50%, var(--ink) 50%) 100% 0 / 200% 100%;
+    background-clip: text;
+    color: transparent;
+    animation: fillHunar var(--cycle) linear both;
+  }
+
+  .brand[data-drawing="word"] .word > span:last-of-type {
+    background-image: linear-gradient(90deg, var(--rust) 50%, var(--ink) 50%);
+    animation-name: fillLoop;
+  }
+
+  .brand[data-drawing="word"] .thread {
+    visibility: visible;
+  }
+
+  .brand[data-drawing="word"] .thread path {
+    stroke-dasharray: .24 1.2;
+    animation: pullThread var(--cycle) linear both;
+  }
+
+  .brand[data-drawing] .mark path,
+  .loading path {
+    stroke-dasharray: 1 1;
+    animation: trace 760ms ease-in-out var(--trace-delay, 0s) both;
+  }
+
+  .brand[data-drawing] .mark path:last-child,
+  .loading path:last-child {
+    animation-name: accent;
+  }
+
+  /* The two strokes feed the word first, then draw from the end of the thread. */
+  .brand[data-drawing="word"] .mark path {
+    animation: trace 560ms ease-in-out reverse forwards, trace 760ms ease-in-out var(--trace-delay) forwards;
+  }
+
+  .brand[data-drawing="word"] .mark path:last-child {
+    animation-name: accent, accent;
+  }
+
+  .loading path {
+    animation-duration: 1.05s;
+    animation-iteration-count: infinite;
+    animation-direction: alternate;
+  }
+}
+
+@keyframes fillHunar {
+  0%, 58%, 100% { background-position: 100% 0; }
+  17%, 47% { background-position: 0 0; }
+}
+
+@keyframes fillLoop {
+  0%, 17%, 47%, 100% { background-position: 100% 0; }
+  32%, 38% { background-position: 0 0; }
+}
+
+@keyframes pullThread {
+  0%, 35% { stroke-dashoffset: .24; opacity: 0; }
+  37%, 63% { opacity: 1; }
+  65%, 100% { stroke-dashoffset: -1; opacity: 0; }
+}
+
+@keyframes trace {
+  from { stroke-dashoffset: 1; opacity: 0; }
+  7% { opacity: 1; }
+  to { stroke-dashoffset: 0; opacity: 1; }
+}
+
+@keyframes accent {
+  0%, 58% { stroke-dashoffset: 1; opacity: 0; }
+  63% { opacity: 1; }
+  83%, 100% { stroke-dashoffset: 0; opacity: 1; }
+}
