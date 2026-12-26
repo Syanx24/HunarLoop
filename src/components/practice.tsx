@@ -20,7 +20,7 @@ import {
 } from "lucide-react";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
 import { demoCopy } from "@/lib/demo-copy";
-import { LanguagePicker, useLocale } from "./locale";
+import { useLocale } from "./locale";
 import { Button } from "./ui/button";
 import { isLive } from "@/lib/client";
 import {
@@ -160,7 +160,6 @@ export function Practice({
             <Brand />
           )}
           <div className={"tools " + styles.tools}>
-            {!onComplete && <LanguagePicker />}
             {!onComplete && (
               <label className="language">
                 <Languages size={18} aria-hidden />
