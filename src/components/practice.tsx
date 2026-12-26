@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "./demo.module.css";
 import Image from "next/image";
 import { useEffect, useRef, useState } from "react";
 import { MotionConfig, motion } from "motion/react";
@@ -17,11 +18,15 @@ import {
   Ticket,
   X,
 } from "lucide-react";
+import { htmlLanguage, nativeNames } from "@/lib/languages";
+import { demoCopy } from "@/lib/demo-copy";
+import { LanguagePicker, useLocale } from "./locale";
 import { Button } from "./ui/button";
 import { isLive } from "@/lib/client";
 import {
   examples,
   question,
+  ticketCopy,
   type Language,
   type Outcome,
 } from "@/lib/scenario";
@@ -36,7 +41,7 @@ const label = {
   accurate: "Clear expectations",
   promise: "An unconfirmed promise",
   unclear: "Clarify the timing",
-};
+} as const;
 
 function TicketDetails({
   language,
@@ -45,17 +50,20 @@ function TicketDetails({
   language: Language;
   after: boolean;
 }) {
+  const d = demoCopy(useLocale().locale);
   return (
     <div className="ticket">
       <div className="ticket-top">
         <span>
           <Ticket size={19} strokeWidth={1.8} />
-          Ticket R42
+          {d("Ticket")} R42
         </span>
-        <span className="pending">Refund pending</span>
+        <span className="pending">{d("Refund pending")}</span>
       </div>
-      <p lang={language === "en" ? "en" : "hi"}>
-        {after ? (
+      <p lang={htmlLanguage(language)}>
+        {language !== "en" && language !== "hinglish" ? (
+          after ? ticketCopy[language].after : ticketCopy[language].before
+        ) : after ? (
           language === "en" ? (
             "6:00 PM · SMS delivered. The ₹1,499 refund is still processing."
           ) : (
@@ -63,7 +71,7 @@ function TicketDetails({
           )
         ) : language === "en" ? (
           <>
-            Meera will get an <strong>SMS update by 6 PM.</strong> The bank
+            Parthi will get an <strong>SMS update by 6 PM.</strong> The bank
             hasn’t confirmed when the refund will arrive.
           </>
         ) : (
@@ -82,14 +90,16 @@ export function Practice({
   onPass,
   onComplete,
 }: { onBack?: () => void; onPass?: () => void; onComplete?: () => void } = {}) {
-  const [language, setLanguage] = useState<Language>("en");
+  const { t, locale } = useLocale();
+  const d = demoCopy(locale);
+  const [language, setLanguage] = useState<Language>(onComplete ? "en" : locale);
   const [live, setLive] = useState<boolean | null>(null);
   const [samples, setSamples] = useState(false);
   const [answer, setAnswer] = useState<Result | null>(null);
   const [speaking, setSpeaking] = useState(true);
   const [help, setHelp] = useState<"help" | "setup">("help");
   const [checking, setChecking] = useState(false);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState(false);
   const modal = useRef<HTMLDialogElement>(null);
   const responseHeading = useRef<HTMLHeadingElement>(null);
 
@@ -103,7 +113,7 @@ export function Practice({
     };
   }, []);
   function show(kind: "help" | "setup") {
-    setNotice("");
+    setNotice(false);
     setHelp(kind);
     modal.current?.showModal();
   }
@@ -117,10 +127,7 @@ export function Practice({
       setSpeaking(true);
       setAnswer(null);
       modal.current?.close();
-    } else
-      setNotice(
-        "No key detected yet. Save the file and restart the local server, then check again.",
-      );
+    } else setNotice(true);
   }
 
   function finish(result: Result) {
@@ -137,42 +144,44 @@ export function Practice({
   }
 
   const sampleMode = samples || live === false;
-  const lang = language === "en" ? "en" : "hi";
+  const lang = htmlLanguage(language);
   const speechId = answer ? answer.speechId : "prompt";
 
   return (
     <MotionConfig reducedMotion="user">
       <header>
-        <div className="site-bar wrap">
+        <div className={"site-bar wrap " + styles.top}>
           {onBack ? (
             <button className="nav-link" onClick={onBack}>
               <ArrowLeft size={17} aria-hidden />
-              My path
+              {t("My path")}
             </button>
           ) : (
             <Brand />
           )}
-          <div className="tools">
+          <div className={"tools " + styles.tools}>
+            {!onComplete && <LanguagePicker />}
             {!onComplete && (
               <label className="language">
                 <Languages size={18} aria-hidden />
                 <select
-                  aria-label="Practice language"
+                  aria-label={d("Practice language")}
                   value={language}
                   onChange={(e) => {
                     reset();
                     setLanguage(e.target.value as Language);
                   }}
                 >
-                  <option value="en">English</option>
-                  <option value="hinglish">Hinglish</option>
+                  {Object.entries(nativeNames).map(([code, name]) => (
+                    <option value={code} key={code} lang={htmlLanguage(code)}>{name}</option>
+                  ))}
                 </select>
                 <ChevronDown size={15} aria-hidden />
               </label>
             )}
-            <Button onClick={() => show("help")} aria-label="How it works">
+            <Button onClick={() => show("help")} aria-label={d("How it works")}>
               <CircleHelp size={19} />
-              <span className="wide">How it works</span>
+              <span className="wide">{d("How it works")}</span>
             </Button>
           </div>
         </div>
@@ -181,20 +190,22 @@ export function Practice({
       <main className="lesson-main">
         <LessonIntro
           skill="communication"
-          title="The 6:01 callback"
+          title={d("The 6:01 callback")}
           prompt={
             language === "en"
-              ? "You’re the support agent. Help Meera understand when to expect her refund."
-              : "आप support agent हैं। Meera को बताइए कि refund कब तक आ सकता है।"
+              ? "You’re the support agent. Help Parthi understand when to expect her refund."
+              : language === "hinglish"
+                ? "आप support agent हैं। Parthi को बताइए कि refund कब तक आ सकता है।"
+                : ticketCopy[language].intro
           }
         />
 
         <div className="scene">
-          <section className="caller" aria-label="Customer call">
+          <section className="caller" aria-label={d("Customer call")}>
             <div className="art">
               <Image
                 src="/phone.svg"
-                alt="A ringing telephone"
+                alt={d("A ringing telephone")}
                 width={600}
                 height={450}
                 preload
@@ -209,9 +220,9 @@ export function Practice({
               <div className="speaker">
                 <span>
                   <PhoneIncoming size={17} />
-                  {answer ? "Meera calls back" : "Meera"}
+                  {answer ? d("Parthi calls back") : "Parthi"}
                   <span className="customer-tag">
-                    {answer ? "" : "Customer"}
+                    {answer ? "" : d("Customer")}
                   </span>
                 </span>
                 {live && speechId && speaking && (
@@ -235,7 +246,7 @@ export function Practice({
             </div>
           </section>
 
-          <section className="station" aria-label="Response">
+          <section className="station" aria-label={t("Response")}>
             <TicketDetails language={language} after={!!answer} />
             {answer ? (
               <motion.div
@@ -246,37 +257,37 @@ export function Practice({
                 animate={{ opacity: 1, y: 0 }}
               >
                 <p className="step-label">
-                  {answer.speechId ? "Your reply" : "Sample reply"}
+                  {answer.speechId ? d("Your reply") : d("Sample reply")}
                 </p>
                 <p lang={lang} className="said">
                   “{answer.text}”
                 </p>
                 <h2 ref={responseHeading} tabIndex={-1}>
                   <ResultCompanion passed={answer.verdict === "accurate"} />
-                  {label[answer.verdict]}
+                  {d(label[answer.verdict])}
                 </h2>
                 <p lang={lang}>{answer.feedback}</p>
                 {onComplete && answer.verdict === "accurate" ? (
                   <Button variant="filled" onClick={onComplete}>
-                    Back to my path <ArrowRight size={18} />
+                    {t("Back to my path")} <ArrowRight size={18} />
                   </Button>
                 ) : (
                   <Button variant="filled" onClick={reset}>
                     <RotateCcw size={17} />
-                    Try again
+                    {t("Try again")}
                   </Button>
                 )}
               </motion.div>
             ) : live === null ? (
               <p className="loading">
                 <LoaderCircle className="animate-spin" size={22} />
-                Preparing your call…
+                {d("Preparing your call…")}
               </p>
             ) : sampleMode ? (
               <div className="samples">
                 <div className="sample-head">
-                  <h2>What would you say?</h2>
-                  <span className="step-label">Samples</span>
+                  <h2>{d("What would you say?")}</h2>
+                  <span className="step-label">{d("Samples")}</span>
                 </div>
                 {examples[language].map((item) => (
                   <button
@@ -299,7 +310,7 @@ export function Practice({
                   }}
                 >
                   <Mic size={17} />
-                  {live ? "Back to voice" : "Enable live voice"}
+                  {live ? d("Back to voice") : d("Enable live voice")}
                 </Button>
               </div>
             ) : (
@@ -317,11 +328,7 @@ export function Practice({
           </section>
         </div>
         <p className="footnote">
-          {live && !sampleMode
-            ? "Live practice uses Sarvam AI. Your audio is sent for transcription and isn’t saved by HunarLoop."
-            : live === null
-              ? ""
-              : "Sample practice uses written replies. No microphone needed."}
+          {live === null ? "" : sampleMode ? d("Sample practice uses written replies. No microphone needed.") : d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}
         </p>
       </main>
       <dialog
@@ -334,11 +341,11 @@ export function Practice({
         <div className="dialog-inner">
           <div className="flex justify-between items-center gap-3">
             <h2 id="guide-title">
-              {help === "help" ? "How it works" : "Enable live voice"}
+              {help === "help" ? d("How it works") : d("Enable live voice")}
             </h2>
             <Button
               variant="icon"
-              aria-label="Close"
+              aria-label={d("Close")}
               onClick={() => modal.current?.close()}
             >
               <X />
@@ -347,43 +354,22 @@ export function Practice({
           {help === "help" ? (
             <>
               <ol>
-                <li>
-                  Read the ticket and listen to Meera’s question. You’re
-                  handling a fictional customer call.
-                </li>
-                <li>
-                  Choose a sample or use live mode to record or type your own
-                  reply. You can edit a transcript before sending it.
-                </li>
-                <li>
-                  At 6:01 PM, Meera calls back. See how she understood your
-                  promise, then retry the same moment.
-                </li>
+                <li>{d("Read the ticket and answer Parthi’s question.")}</li>
+                <li>{d("Pick a sample, speak or type. Check your words before sending.")}</li>
+                <li>{d("At 6:01 PM, hear what Parthi understood and try again.")}</li>
               </ol>
-              <p>
-                {!onComplete && "Changing language starts a new call. "}Live
-                audio and replies go to Sarvam for processing. Use only
-                fictional details.
-              </p>
+              <p>{d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}</p>
               <Button variant="filled" onClick={() => modal.current?.close()}>
-                Got it
+                {d("Got it")}
               </Button>
             </>
           ) : (
             <>
-              <p>
-                Open <code>.env.local</code> in the project root. Paste your
-                Sarvam key after the equals sign, then save. Use{" "}
-                <code>.env.example</code>
-                as the template if needed. Keep the file private.
-              </p>
-              <p>
-                Live practice sends the recording and your confirmed reply to
-                Sarvam. It uses your API credits.
-              </p>
-              {notice && <p role="status">{notice}</p>}
+              <p>{d("Save SARVAM_API_KEY in the project’s private .env.local file and restart the server.")}</p>
+              <p>{d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}</p>
+              {notice && <p role="status">{d("No key detected yet. Save the file and restart the local server, then check again.")}</p>}
               <Button variant="filled" onClick={recheck} disabled={checking}>
-                {checking ? "Checking…" : "Check connection settings"}
+                {checking ? d("Checking…") : d("Check connection settings")}
               </Button>
             </>
           )}

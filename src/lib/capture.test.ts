@@ -1,10 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { startCapture } from "./capture";
+import { CallInput, startCapture } from "./capture";
 
 function microphone() {
   vi.useFakeTimers();
   const track = Object.assign(new EventTarget(), {
     readyState: "live",
+    enabled: true,
     stop: vi.fn(),
   });
   const getUserMedia = vi.fn().mockResolvedValue({ getTracks: () => [track] });
@@ -86,6 +87,51 @@ afterEach(() => {
 });
 
 describe("voice capture", () => {
+  it("keeps one disabled device between replies and releases it on hang-up", async () => {
+    const mic = microphone();
+    const input = new CallInput();
+    await input.open();
+    expect(mic.track.enabled).toBe(false);
+    for (let turn = 0; turn < 3; turn++) {
+      const capture = await startCapture(mic.onLimit, mic.onError, input);
+      expect(mic.track.enabled).toBe(true);
+      await capture.stop();
+      expect(mic.track.enabled).toBe(false);
+    }
+    expect(mic.getUserMedia).toHaveBeenCalledOnce();
+    expect(mic.track.stop).not.toHaveBeenCalled();
+    input.close();
+    expect(mic.track.stop).toHaveBeenCalledOnce();
+    expect(mic.close).toHaveBeenCalledOnce();
+  });
+
+  it("discards late microphone permission after the caller has left", async () => {
+    const mic = microphone();
+    const input = new CallInput();
+    const opening = input.open();
+    input.close();
+    await expect(opening).rejects.toMatchObject({ code: "interrupted" });
+    expect(mic.track.stop).toHaveBeenCalledOnce();
+    expect(mic.record).not.toHaveBeenCalled();
+  });
+
+  it("trims edges of hands-free audio and keeps quiet gaps within an answer", async () => {
+    const mic = microphone();
+    const input = new CallInput();
+    await input.open();
+    const samples = new Float32Array(48000);
+    samples.fill(0.12, 16000, 20000);
+    samples.fill(0.2, 28000, 32000);
+    mic.decode.mockResolvedValueOnce({
+      length: samples.length, sampleRate: 16000, numberOfChannels: 1,
+      getChannelData: () => samples,
+    });
+    const capture = await startCapture(mic.onLimit, mic.onError, input);
+    const wav = await capture.stop();
+    expect(wav.size).toBe(44 + (16000 + 2 * 4800) * 2);
+    input.close();
+  });
+
   it("downmixes and clips PCM, writes the WAV header and releases the microphone once", async () => {
     const mic = microphone();
     const capture = await mic.start();

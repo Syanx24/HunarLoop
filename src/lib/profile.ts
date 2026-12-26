@@ -10,6 +10,19 @@ export type SpokenLanguage = (typeof spokenLanguages)[number];
 
 export type Skill = keyof typeof tracks;
 export const lessonCount = 6;
+export const activitiesPerLesson = 4;
+export const milestoneSize = activitiesPerLesson * 2;
+export const activityCount = lessonCount * activitiesPerLesson;
+export const activityXP = 10;
+export const treasureXP = 30;
+
+export type Journey = {
+  cursor: number;
+  review: number[];
+  scores: Record<number, number>;
+  xp: number;
+  streak: number;
+};
 
 export interface Profile {
   name: string;
@@ -20,6 +33,13 @@ export interface Profile {
   skill: Skill;
   completed: number;
   readyForPractice: boolean;
+  journey?: Journey;
+}
+
+export function position(profile: Profile) {
+  // Resume profiles that were already between theory and practice.
+  return profile.journey?.cursor ??
+    profile.completed * activitiesPerLesson + (profile.readyForPractice ? 3 : 0);
 }
 
 export type TrackLanguage = Profile["language"];

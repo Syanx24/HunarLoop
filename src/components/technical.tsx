@@ -5,12 +5,15 @@ import { LessonIntro } from "./lesson-intro";
 import { ResultCompanion } from "./companion";
 import { languageNames, skillById } from "./skills";
 import styles from "./technical.module.css";
+import { useLocale } from "./locale";
+import { exerciseCopy, previewLabels, type PreviewLabels } from "@/lib/exercise-i18n";
 
 type Props = {
   skill: "dsa" | "aiml";
   language: string;
   lesson: number;
   onPass?: () => void;
+  onMistake?: () => void;
   onComplete: () => void;
 };
 
@@ -22,7 +25,7 @@ type Exercise = {
   snippet: string;
   question: string;
   choices: Choice[];
-  preview: (choice: number | null) => ReactNode;
+  preview: (choice: number | null, ui: PreviewLabels) => ReactNode;
 };
 
 function Shelf({
@@ -34,9 +37,10 @@ function Shelf({
   active: number[];
   caption: string;
 }) {
+  const { locale } = useLocale();
   return (
     <figure>
-      <ol className={styles.cells} aria-label="Stock by shelf index">
+      <ol className={styles.cells} aria-label={previewLabels(locale).stock}>
         {values.map((value, index) => (
           <li key={index} data-active={active.includes(index)}>
             <span>{value}</span>
@@ -113,7 +117,7 @@ function stockTotals(lang: Language, list: string, size: string): Exercise[] {
             "The first update takes the count from zero to −8. Each shelf adds items to the count, so check the sign.",
         },
       ],
-      preview: (choice) => {
+      preview: (choice, ui) => {
         const counts =
           choice === null
             ? null
@@ -122,17 +126,17 @@ function stockTotals(lang: Language, list: string, size: string): Exercise[] {
           <figure>
             <table className={styles.trace}>
               <caption className="sr-only">
-                Running total after each shelf
+                {ui.running}
               </caption>
               <tbody>
                 <tr>
-                  <th scope="row">Shelf</th>
+                  <th scope="row">{ui.shelf}</th>
                   {stock.map((n, i) => (
                     <td key={i}>{n}</td>
                   ))}
                 </tr>
                 <tr>
-                  <th scope="row">Total</th>
+                  <th scope="row">{ui.total}</th>
                   {stock.map((_, i) => (
                     <td key={i}>{counts?.[i] ?? "?"}</td>
                   ))}
@@ -141,8 +145,8 @@ function stockTotals(lang: Language, list: string, size: string): Exercise[] {
             </table>
             <figcaption>
               {counts
-                ? "Final count · " + counts[counts.length - 1]
-                : "Read from left to right."}
+                ? ui.final + " · " + counts[counts.length - 1]
+                : ui.left}
             </figcaption>
           </figure>
         );
@@ -172,7 +176,7 @@ function stockTotals(lang: Language, list: string, size: string): Exercise[] {
             "The first four shelves hold 47 items. Remove the first shelf’s 8 and you have 39 across indices 1 to 3.",
         },
       ],
-      preview: (choice) => {
+      preview: (choice, ui) => {
         const [start, end] =
           choice === null
             ? [1, 4]
@@ -187,7 +191,7 @@ function stockTotals(lang: Language, list: string, size: string): Exercise[] {
             active={stock.map((_, i) => i).filter((i) => i >= start && i < end)}
             caption={
               choice === null
-                ? "Requested shelves · indices 1 to 3"
+                ? ui.requested
                 : prefix[end] +
                   " − " +
                   prefix[start] +
@@ -224,7 +228,7 @@ function stockTotals(lang: Language, list: string, size: string): Exercise[] {
             "Index 2 belongs to both windows. Remove the old window’s leftmost shelf instead.",
         },
       ],
-      preview: (choice) => {
+      preview: (choice, ui) => {
         const active =
           choice === null
             ? [1, 2, 3]
@@ -239,7 +243,7 @@ function stockTotals(lang: Language, list: string, size: string): Exercise[] {
             values={stock}
             active={active}
             caption={
-              (choice === null ? "Starting total · " : "Your new total · ") +
+              (choice === null ? ui.start : ui.newTotal) + " · " +
               total
             }
           />
@@ -292,7 +296,7 @@ function dsa(lang: Language): Exercise[] {
             "Index 1 reads 5 from the second shelf. Move one position to the right.",
         },
       ],
-      preview: (choice) => {
+      preview: (choice, ui) => {
         const index = choice === null ? null : [3, 2, 1][choice];
         return (
           <Shelf
@@ -300,8 +304,8 @@ function dsa(lang: Language): Exercise[] {
             active={index === null ? [] : [index]}
             caption={
               index === null
-                ? "The numbers in brackets are indices."
-                : "Printed value · " + stock[index]
+                ? ui.indices
+                : ui.printed + " · " + stock[index]
             }
           />
         );
@@ -337,7 +341,7 @@ function dsa(lang: Language): Exercise[] {
             "The loop skips 8, finds 5 at index 1 and stops. Without a match, found would stay at −1.",
         },
       ],
-      preview: (choice) => {
+      preview: (choice, ui) => {
         const index = choice === null ? null : [4, 0, 1][choice];
         return (
           <Shelf
@@ -345,8 +349,8 @@ function dsa(lang: Language): Exercise[] {
             active={index === null ? [] : [index]}
             caption={
               index === null
-                ? "The loop stops at the first true condition."
-                : "Stopped at index " + index + " · " + stock[index] + " items"
+                ? ui.stop
+                : ui.stopped + " " + index + " · " + stock[index] + " " + ui.items
             }
           />
         );
@@ -383,7 +387,7 @@ function dsa(lang: Language): Exercise[] {
             "This keeps index 2 even though you already checked it. Repeating a midpoint can stall a search.",
         },
       ],
-      preview: (choice) => (
+      preview: (choice, ui) => (
         <Shelf
           values={sorted}
           active={
@@ -397,8 +401,10 @@ function dsa(lang: Language): Exercise[] {
           }
           caption={
             choice === null
-              ? "Middle · index 2 holds 8"
-              : "Remaining range · " + ["3 to 4", "0 to 1", "2 to 4"][choice]
+              ? ui.middle
+              : ui.remaining + " · " + (ui === previewLabels("en")
+                  ? ["3 to 4", "0 to 1", "2 to 4"]
+                  : ["3–4", "0–1", "2–4"])[choice]
           }
         />
       ),
@@ -420,29 +426,29 @@ const denominators = {
   "hits / len(actual)": results.length,
 };
 
-function ratePreview(formula: keyof typeof denominators | null) {
+function ratePreview(formula: keyof typeof denominators | null, ui: PreviewLabels) {
   const count = formula ? denominators[formula] : null;
   return (
     <figure>
       <dl className={styles.metric}>
         <div>
-          <dt>Alerts</dt>
+          <dt>{ui.alerts}</dt>
           <dd>{denominators["hits / sum(pred)"]}</dd>
         </div>
         <div>
-          <dt>Late orders</dt>
+          <dt>{ui.late}</dt>
           <dd>{denominators["hits / sum(actual)"]}</dd>
         </div>
         <div>
-          <dt>Correct alerts</dt>
+          <dt>{ui.hits}</dt>
           <dd>{hits}</dd>
         </div>
       </dl>
       <figcaption>
         {count === null
-          ? "Which group should the correct alerts be compared with?"
+          ? ui.compare
           : hits +
-            " out of " +
+            (ui === previewLabels("en") ? " out of " : " / ") +
             count +
             " · " +
             Math.round((1000 * hits) / count) / 10 +
@@ -492,8 +498,8 @@ function rateLesson(metric: "precision" | "recall"): Exercise {
       ? "How do you measure precision?"
       : "How do you measure recall?",
     choices: [...choices],
-    preview: (choice) =>
-      ratePreview(choice === null ? null : choices[choice].code),
+    preview: (choice, ui) =>
+      ratePreview(choice === null ? null : choices[choice].code, ui),
   };
 }
 
@@ -523,7 +529,7 @@ const alertLesson: Exercise = {
         "Order 2 received a warning but arrived on time. That makes it the only false alarm in this batch.",
     },
   ],
-  preview: (choice) => {
+  preview: (choice, ui) => {
     const matches = results.map((a, i) => {
       const p = alerts[i];
       return (
@@ -534,12 +540,12 @@ const alertLesson: Exercise = {
     return (
       <figure>
         <table className={styles.data}>
-          <caption className="sr-only">Delivery alerts and outcomes</caption>
+          <caption className="sr-only">{ui.outcomes}</caption>
           <thead>
             <tr>
-              <th>Order</th>
-              <th>Actual (a)</th>
-              <th>Alert (p)</th>
+              <th>{ui.order}</th>
+              <th>{ui.actual} (a)</th>
+              <th>{ui === previewLabels("en") ? "Alert" : ui.alerts} (p)</th>
             </tr>
           </thead>
           <tbody>
@@ -554,10 +560,10 @@ const alertLesson: Exercise = {
         </table>
         <figcaption>
           {choice === null
-            ? "Each row is one pair of values."
-            : "Count · " +
+            ? ui.pairs
+            : ui.count + " · " +
               matches.filter(Boolean).length +
-              "  |  Matching orders · " +
+              "  |  " + ui.matching + " · " +
               results
                 .map((_, i) => "#" + (i + 1))
                 .filter((_, i) => matches[i])
@@ -596,12 +602,12 @@ const ml: Exercise[] = [
           "The late column gives the actual outcome for each order. The model uses km and items to predict that label.",
       },
     ],
-    preview: (choice) => {
+    preview: (choice, ui) => {
       const column = choice === null ? -1 : [1, 0, 2][choice];
       return (
         <figure>
           <table className={styles.data}>
-            <caption className="sr-only">Past orders</caption>
+            <caption className="sr-only">{ui.past}</caption>
             <thead>
               <tr>
                 {["km", "items", "late"].map((name, i) => (
@@ -627,7 +633,7 @@ const ml: Exercise[] = [
               ))}
             </tbody>
           </table>
-          <figcaption>0 means on time. 1 means late.</figcaption>
+          <figcaption>{ui.onTime}</figcaption>
         </figure>
       );
     },
@@ -656,7 +662,7 @@ const ml: Exercise[] = [
         explanation: "0.02 means 2%, which reserves just 2 of the 100 orders.",
       },
     ],
-    preview: (choice) => {
+    preview: (choice, ui) => {
       const test = choice === null ? null : [20, 80, 2][choice];
       return (
         <figure>
@@ -665,8 +671,8 @@ const ml: Exercise[] = [
           </div>
           <figcaption>
             {test === null
-              ? "100 orders · Choose a test share"
-              : 100 - test + " training orders · " + test + " test orders"}
+              ? ui.split
+              : 100 - test + " " + ui.training + " · " + test + " " + ui.test}
           </figcaption>
         </figure>
       );
@@ -697,15 +703,15 @@ const ml: Exercise[] = [
           "The sum of actual counts just the late orders. The denominator needs to include every order.",
       },
     ],
-    preview: (choice) => (
+    preview: (choice, ui) => (
       <figure>
         <table className={styles.data}>
-          <caption className="sr-only">Test results</caption>
+          <caption className="sr-only">{ui.results}</caption>
           <thead>
             <tr>
-              <th>Order</th>
-              <th>Actual</th>
-              <th>Predicted</th>
+              <th>{ui.order}</th>
+              <th>{ui.actual}</th>
+              <th>{ui.predicted}</th>
             </tr>
           </thead>
           <tbody>
@@ -723,8 +729,8 @@ const ml: Exercise[] = [
         </table>
         <figcaption>
           {choice === null
-            ? "0 means on time. 1 means late."
-            : "Your formula gives " + ["50%", "75%", "100%"][choice]}
+            ? ui.onTime
+            : ui.formula + " " + ["50%", "75%", "100%"][choice]}
         </figcaption>
       </figure>
     ),
@@ -739,14 +745,19 @@ function Challenge({
   lesson,
   onComplete,
   onPass,
+  onMistake,
   exercise,
   lang,
-}: Pick<Props, "skill" | "lesson" | "onComplete" | "onPass"> & {
+}: Pick<Props, "skill" | "lesson" | "onComplete" | "onPass" | "onMistake"> & {
   exercise: Exercise;
   lang: Language;
 }) {
   const group = useId();
-  const title = skillById(skill)?.lessons[lesson]?.[0] ?? "Practice";
+  const { locale, t } = useLocale();
+  const course = skillById(skill, locale)!;
+  const title = course.lessons[lesson]?.[0] ?? t("Practice");
+  const local = exerciseCopy(locale);
+  const copy = local?.[skill][lesson];
   const first = useRef<HTMLInputElement>(null);
   const [selected, setSelected] = useState<number | null>(null);
   const [checked, setChecked] = useState(false);
@@ -763,16 +774,17 @@ function Challenge({
     } else {
       setChecked(true);
       if (answer?.correct) onPass?.();
+      else if (answer) onMistake?.();
     }
   }
 
   return (
     <section className={styles.lesson}>
-      <LessonIntro skill={skill} title={title} prompt={exercise.prompt} />
+      <LessonIntro skill={skill} topic={course.name} title={title} prompt={copy?.[1] ?? exercise.prompt} />
       <div className={styles.workspace}>
         <section className={styles.board}>
           <div className={styles.boardTitle}>
-            <h2>{exercise.topic}</h2>
+            <h2>{copy?.[0] ?? exercise.topic}</h2>
             <span>
               <CodeXml size={16} aria-hidden />
               {languageNames[lang]}
@@ -785,11 +797,11 @@ function Challenge({
               {after}
             </code>
           </pre>
-          <div aria-live="polite">{exercise.preview(selected)}</div>
+          <div aria-live="polite">{exercise.preview(selected, previewLabels(locale))}</div>
         </section>
         <div className={styles.task}>
           <fieldset disabled={passed}>
-            <legend>{exercise.question}</legend>
+            <legend>{local?.ui.blank ?? exercise.question}</legend>
             <div className={styles.stack}>
               {exercise.choices.map(({ code }, i) => (
                 <label key={code} className={styles.option}>
@@ -814,9 +826,9 @@ function Challenge({
                 <ResultCompanion passed={passed} />
                 <div>
                   <strong>
-                    {passed ? "Challenge complete" : "One thing to fix"}
+                    {passed ? t("Challenge complete") : t("One thing to fix")}
                   </strong>
-                  <p>{answer.explanation}</p>
+                  <p>{selected === null ? null : copy?.[2 + selected] ?? answer.explanation}</p>
                 </div>
               </div>
             )}
@@ -824,17 +836,17 @@ function Challenge({
           <Button variant="filled" onClick={submit} disabled={!answer}>
             {passed ? (
               <>
-                Back to my path <ArrowRight size={18} aria-hidden />
+                {t("Back to my path")} <ArrowRight size={18} aria-hidden />
               </>
             ) : checked ? (
               <>
                 <RotateCcw size={17} aria-hidden />
-                Try again
+                {t("Try again")}
               </>
             ) : (
               <>
                 <Check size={17} aria-hidden />
-                Check answer
+                {t("Check answer")}
               </>
             )}
           </Button>
@@ -850,6 +862,7 @@ export function Technical({
   lesson,
   onComplete,
   onPass,
+  onMistake,
 }: Props) {
   const lang =
     skill === "dsa" &&
@@ -866,6 +879,7 @@ export function Technical({
       exercise={exercises[lesson] ?? exercises[0]}
       onComplete={onComplete}
       onPass={onPass}
+      onMistake={onMistake}
     />
   );
 }

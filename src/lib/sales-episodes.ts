@@ -1,7 +1,7 @@
 type Episode = readonly [string, string, string, string];
 type Series = readonly [Episode, Episode, Episode, Episode, Episode, Episode];
 
-// Speakers alternate Mira, Kabir, Mira, Kabir. Keep each clip separate so
+// Speakers alternate Parthi, Sayan, Parthi, Sayan. Keep each clip separate so
 // playback can highlight the active line in the learner’s language.
 const episodes = {
   en: [

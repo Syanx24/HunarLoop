@@ -51,7 +51,7 @@ function interrupted() {
 
 // decodeAudioData resamples the browser’s native container (e.g. MP4 or WebM)
 // to the offline context rate. No browser-specific codec goes to the server.
-async function encodeWav(recording: Blob): Promise<Blob> {
+async function encodeWav(recording: Blob, trim: boolean): Promise<Blob> {
   if (!recording.size)
     throw new CaptureError("empty", "No audio captured. Please record again.");
   const decoder = new OfflineAudioContext(1, 1, RATE);
@@ -64,10 +64,24 @@ async function encodeWav(recording: Blob): Promise<Blob> {
   }
 
   // A background tab can delay the timer. Cap the actual payload as well.
-  const count = Math.min(audio.length, RATE * MAX_SECONDS);
+  let count = Math.min(audio.length, RATE * MAX_SECONDS);
   const channels = Array.from({ length: audio.numberOfChannels }, (_, i) =>
     audio.getChannelData(i),
   );
+  // Remove dead air from automatic turns before they reach speech recognition.
+  // Keep 300 ms at each edge for quiet consonants and leave internal pauses alone.
+  let offset = 0;
+  if (trim) {
+    const pad = Math.floor(RATE * 0.3);
+    const quiet = (i: number) => channels.every((channel) => Math.abs(channel[i]) < 0.004);
+    let first = 0;
+    let end = count;
+    while (first < end && quiet(first)) first++;
+    while (end > first && quiet(end - 1)) end--;
+    if (first === end) throw new CaptureError("empty", "No speech detected.");
+    offset = Math.max(0, first - pad);
+    count = Math.min(count, end + pad) - offset;
+  }
   const buffer = new ArrayBuffer(44 + count * 2);
   const view = new DataView(buffer);
   const tag = (at: number, text: string) => {
@@ -88,7 +102,7 @@ async function encodeWav(recording: Blob): Promise<Blob> {
   view.setUint32(40, count * 2, true);
   for (let i = 0; i < count; ++i) {
     let sample = 0;
-    for (const channel of channels) sample += channel[i];
+    for (const channel of channels) sample += channel[offset + i];
     sample = Math.max(-1, Math.min(1, sample / channels.length));
     view.setInt16(
       44 + 2 * i,
@@ -115,6 +129,7 @@ function createMeter() {
     const values = new Float32Array(analyser.fftSize);
     return {
       close,
+      running: () => context?.state === "running",
       connect(stream: MediaStream) {
         try {
           context?.createMediaStreamSource(stream).connect(analyser);
@@ -136,11 +151,7 @@ function createMeter() {
   }
 }
 
-/** Call from a user gesture. On timeout, onLimit should call the same stop handler as the button. */
-export async function startCapture(
-  onLimit: () => void,
-  onError: (error: Error) => void,
-): Promise<Capture> {
+async function openStream() {
   if (
     !globalThis.isSecureContext ||
     !globalThis.navigator?.mediaDevices?.getUserMedia ||
@@ -153,10 +164,8 @@ export async function startCapture(
     );
   }
 
-  const meter = createMeter();
-  let stream: MediaStream;
   try {
-    stream = await navigator.mediaDevices.getUserMedia({
+    return await navigator.mediaDevices.getUserMedia({
       audio: {
         channelCount: { ideal: 1 },
         echoCancellation: true,
@@ -165,8 +174,59 @@ export async function startCapture(
       video: false,
     });
   } catch (error) {
-    meter?.close();
     throw deviceError(error);
+  }
+}
+
+// Create the audio context on Start call, and request the device only after the
+// server confirms live mode. A fresh MediaRecorder is used for each reply.
+export class CallInput {
+  readonly meter = createMeter();
+  private stream?: MediaStream;
+  private closed = false;
+
+  async open() {
+    const stream = await openStream();
+    if (this.closed) {
+      for (const track of stream.getTracks()) track.stop();
+      throw interrupted();
+    }
+    this.stream = stream;
+    this.mute();
+    this.meter?.connect(stream);
+  }
+
+  activate() {
+    if (!this.stream || this.closed || !this.meter?.running()) throw interrupted();
+    for (const track of this.stream.getTracks()) track.enabled = true;
+    return this.stream;
+  }
+
+  mute() {
+    for (const track of this.stream?.getTracks() ?? []) track.enabled = false;
+  }
+
+  close() {
+    this.closed = true;
+    for (const track of this.stream?.getTracks() ?? []) track.stop();
+    this.stream = undefined;
+    this.meter?.close();
+  }
+}
+
+/** Call from a user gesture or with a previously opened call input. */
+export async function startCapture(
+  onLimit: () => void,
+  onError: (error: Error) => void,
+  input?: CallInput,
+): Promise<Capture> {
+  const meter = input ? input.meter : createMeter();
+  let stream: MediaStream;
+  try {
+    stream = input ? input.activate() : await openStream();
+  } catch (error) {
+    if (!input) meter?.close();
+    throw error;
   }
 
   const tracks = stream.getTracks();
@@ -174,10 +234,11 @@ export async function startCapture(
   const release = () => {
     if (released) return;
     released = true;
-    meter?.close();
+    if (input) input.mute();
+    else meter?.close();
     for (const track of tracks) {
       track.removeEventListener("ended", onEnded);
-      track.stop();
+      if (!input) track.stop();
     }
   };
 
@@ -185,7 +246,7 @@ export async function startCapture(
   try {
     if (!tracks.some((track) => track.readyState === "live"))
       throw interrupted();
-    meter?.connect(stream);
+    if (!input) meter?.connect(stream);
     recorder = new MediaRecorder(stream);
   } catch (error) {
     release();
@@ -253,7 +314,7 @@ export async function startCapture(
     if (state !== "stopping") return onEnded();
     const recording = new Blob(chunks, { type: recorder.mimeType });
     chunks.length = 0;
-    void encodeWav(recording).then(
+    void encodeWav(recording, !!input).then(
       (wav) => finish(wav),
       (error: unknown) =>
         finish(

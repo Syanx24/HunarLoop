@@ -2,6 +2,14 @@ import { describe, expect, it, vi } from "vitest";
 import { POST } from "./route";
 import { assess, transcribe, synthesize } from "@/server/sarvam";
 import { validRecording } from "@/server/audio";
+import { fixedPromptAudio } from "@/server/podcast";
+import { spokenLanguages } from "@/lib/profile";
+import { question } from "@/lib/scenario";
+import { customerVoice } from "@/server/voices";
+
+vi.mock("@/server/podcast", () => ({
+  fixedPromptAudio: vi.fn(async () => Buffer.from("mock WAV")),
+}));
 
 vi.mock("@/server/sarvam", () => ({
   configured: () => true,
@@ -52,6 +60,16 @@ function wav(samples: number) {
   return buffer;
 }
 describe("local voice probe", () => {
+  it.each(spokenLanguages)("shares only the authored %s opening through the prompt cache", async (language) => {
+    const audio = await send({ kind: "speech", speechId: "prompt", language });
+    expect(audio.status).toBe(200);
+    expect(audio.headers.get("content-type")).toBe("audio/wav");
+    expect(fixedPromptAudio).toHaveBeenLastCalledWith(expect.objectContaining({
+      text: question[language],
+      language_code: (language === "hinglish" ? "hi" : language) + "-IN",
+      speaker: customerVoice(language),
+    }), true);
+  });
   it("verifies PCM and enforces the time limit", () => {
     expect(validRecording(wav(320000))).toBe(true);
     expect(validRecording(wav(320001))).toBe(false);

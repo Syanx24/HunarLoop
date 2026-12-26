@@ -1,6 +1,14 @@
-import { mkdtempSync, rmSync } from "node:fs";
+import {
+  mkdtempSync,
+  readdirSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { setTimeout as delay } from "node:timers/promises";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/account/podcast/route";
@@ -243,4 +251,71 @@ it("reuses good lines when a late turn is invalid and only retries that turn", a
   expect(send).toHaveBeenCalledTimes(5);
   expect(JSON.parse(String(send.mock.calls[4][1]?.body)).text).toBe(lines[3]);
   expect(await (await metadata(input)).json()).toMatchObject({ cached: true });
+});
+
+it("shares first play across workers with independent in-memory state", async () => {
+  vi.resetModules();
+  const workerA = await import("./podcast");
+  vi.resetModules();
+  const workerB = await import("./podcast");
+  const turns = workerA.podcastTurns("sales", 0, "hi");
+  const wav = tone();
+  send.mockImplementation(async () => {
+    await delay(45);
+    return Response.json({ audios: [wav] });
+  });
+  const [a, b] = await Promise.all([
+    workerA.renderPodcast(turns),
+    workerB.renderPodcast(turns),
+  ]);
+  expect(send).toHaveBeenCalledTimes(4);
+  expect(a.audio.equals(b.audio)).toBe(true);
+  expect(a.cues).toEqual(b.cues);
+});
+
+it("repairs a broken mix from old WAVs and can replay the mix alone", async () => {
+  const first = await render();
+  expect(first.status).toBe(200);
+  const bytes = Buffer.from(await first.arrayBuffer());
+  const folder = join(directory, "podcasts");
+  const db = new DatabaseSync(join(folder, "cache.sqlite"));
+  try {
+    db.exec("UPDATE episodes SET audio = zeroblob(64)");
+  } finally {
+    db.close();
+  }
+  vi.stubEnv("SARVAM_API_KEY", "");
+  const repaired = await render();
+  expect(bytes.equals(Buffer.from(await repaired.arrayBuffer()))).toBe(true);
+  for (const name of readdirSync(folder)) {
+    if (name.endsWith(".wav"))
+      renameSync(join(folder, name), join(directory, name));
+  }
+  expect(await (await metadata()).json()).toMatchObject({ cached: true });
+  const replay = await render();
+  expect(bytes.equals(Buffer.from(await replay.arrayBuffer()))).toBe(true);
+  expect(send).toHaveBeenCalledTimes(4);
+});
+
+it("does not buy speech when the cache directory cannot be created", async () => {
+  writeFileSync(join(directory, "podcasts"), "blocked");
+  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+  try {
+    expect((await render()).status).toBe(503);
+    expect(send).not.toHaveBeenCalled();
+  } finally {
+    warn.mockRestore();
+  }
+});
+
+it("falls back to saved WAVs if the episode database becomes unreadable", async () => {
+  const first = await render();
+  expect(first.status).toBe(200);
+  const bytes = Buffer.from(await first.arrayBuffer());
+  writeFileSync(join(directory, "podcasts", "cache.sqlite"), "unreadable");
+  expect(await (await metadata()).json()).toMatchObject({ cached: true });
+  const replay = await render();
+  expect(bytes.equals(Buffer.from(await replay.arrayBuffer()))).toBe(true);
+  expect((await render({ ...dsa, spoken: "en" })).status).toBe(503);
+  expect(send).toHaveBeenCalledTimes(4);
 });

@@ -1,4 +1,4 @@
-// Each conversation alternates between Mira and Kabir, starting with Mira.
+// Each conversation alternates between Parthi and Sayan, starting with Parthi.
 type Episode = readonly [string, string, string, string];
 type Track = "dsa" | "aiml" | "communication";
 

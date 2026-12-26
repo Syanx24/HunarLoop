@@ -1,0 +1,57 @@
+.victory-card {
+  text-align: center;
+  margin: 2vh auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 15px;
+  width: min(92%, 490px);
+  background: radial-gradient(ellipse at 50% 5%, #ffe5a6, var(--ivory) 69%);
+  padding: clamp(22px, 4vw, 46px);
+  border-radius: 40px;
+}
+.victory-card h1 { font-size: clamp(30px, 5vw, 48px); }
+.victory-card .companion { width: min(34vw, 128px); }
+.victory-card strong {
+  padding: 8px 17px;
+  background: var(--gold);
+  border-radius: 20px;
+}
+.activity-meter {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  font-size: 14px;
+  font-weight: 600;
+  width: min(92%, 750px);
+  margin: 5px auto 12px;
+}
+.activity-meter progress {
+  appearance: none;
+  border: 0;
+  flex: 1;
+  min-width: 40px;
+  height: 9px;
+  border-radius: 20px;
+  background: var(--ivory);
+  overflow: hidden;
+}
+.activity-meter progress::-webkit-progress-bar { background: var(--ivory); }
+.activity-meter progress::-webkit-progress-value {
+  background: var(--teal);
+  border-radius: 20px;
+  transition: width .36s ease;
+}
+.activity-meter progress::-moz-progress-bar { background: var(--teal); }
+.bonus-call.pill {
+  display: flex;
+  width: fit-content;
+  margin: 18px auto 0;
+  background: var(--pine);
+  color: white;
+  font-size: 15px;
+}
+@media (max-width: 790px) {
+  .activity-meter { margin-top: 14px; }
+}

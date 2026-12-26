@@ -1,0 +1,67 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" fill="none">
+  <!-- Wind and cloud bank -->
+  <g fill="#fffef2">
+    <path d="M438 110q2-16 21-16 9-34 40-18 21-48 59-2 15-9 31 9l24 1v26z"/>
+    <path d="M1 320q4-14 23-13 13-30 41-15 8-7 23-2 26 0 29 16h21q17 1 17 11z"/>
+    <ellipse cx="74" cy="265" rx="26" ry="6"/>
+    <ellipse cx="423" cy="64" rx="22" ry="6"/>
+    <ellipse cx="563" cy="152" rx="30" ry="7"/>
+  </g>
+  <g stroke="#272026" stroke-width="3.7" stroke-linecap="round">
+    <path d="M72 236l68-3m-22-11 35-1M43 359l102-4m-48 19 66-5M128 389l34-2M499 211l35-16m-27 30 25-1m-32 13 14 9M365 89l15-20m-3 32 27-8"/>
+    <path d="M30 184c74-31 69-108 35-90s17 70 103 7" stroke-dasharray="6 11" stroke-width="2.7"/>
+  </g>
+  <g fill="#211d19">
+    <path d="M120 44q5 24 20 25-20 2-20 23-3-23-21-23 17-2 21-25M531 261q3 19 19 20-17 4-19 22-1-17-19-22 16-2 19-20"/>
+    <path d="M128 258q0 10 10 12-10 1-10 12-3-12-12-12 10-2 12-12"/>
+  </g>
+  <!-- Kicked-up deck -->
+  <g transform="rotate(-7 350 388)">
+    <ellipse cx="346" cy="444" rx="126" ry="6" fill="#211d19" opacity=".22"/>
+    <g fill="#211d19">
+      <path d="M239 392h37v16h-37zm189 0h34v16h-34z"/>
+      <circle cx="254" cy="411" r="18"/><circle cx="448" cy="411" r="18"/>
+    </g>
+    <g fill="#ffffe9"><circle cx="254" cy="411" r="6"/><circle cx="448" cy="411" r="6"/></g>
+    <path d="M182 367Q201 386 230 385h239q28 0 43-19l9 2q-12 32-55 32H230q-44-1-54-29z" fill="#262029"/>
+    <path d="M178 365q23 16 48 15h243q26 0 48-18 9-2 6 6-16 23-56 23H228q-38-1-54-21-1-5 4-5" fill="#ed544f"/>
+    <!-- Far leg and shoe -->
+    <path d="M228 269l163-42q65-14 52 39l-45 76-49-12 27-61-135 48z" fill="#393248"/>
+    <path d="M352 325l46 7-16 26-38-6z" fill="#ffffe9"/>
+    <path d="M342 341l34 10 16-9q16 18 49 22 14 3 15 14h-121q-6-23 7-37" fill="#5b59bd"/>
+    <path d="M335 373h120l3 7H334z" fill="#ffffe9"/>
+    <path d="M397 351l-9 9m22-4-9 8" stroke="#ffffe9" stroke-width="4" stroke-linecap="round"/>
+    <!-- Near leg and shoe -->
+    <path d="M173 264l154-35q39-1 40 35-3 17-47 76l-57-19 31-44q-38 31-83 40-62 4-38-53" fill="#201d22"/>
+    <path d="M269 322l48 17-17 18-40-7z" fill="#ffffe9"/>
+    <path d="M259 341l33 13 14-10q16 19 49 22 13 5 12 13H250q-8-22 9-38" fill="#6562da"/>
+    <path d="M249 373h119v7H249z" fill="#ffffe9"/>
+    <path d="M309 353l-8 7m21-2-7 6" stroke="#ffffe9" stroke-width="4" stroke-linecap="round"/>
+  </g>
+  <!-- Streaming scarf and loose jacket -->
+  <path d="M261 146C172 188 121 92 6 134l18 31-7 21c70-40 135 29 236-20" fill="#ffaf18"/>
+  <path d="M237 148C131 139 117 214 37 188l15 28q77 15 185-68" fill="#f47c28"/>
+  <path d="M210 151q-49 24-60 89l-13 42q20 43 97 26l32-28-2-98-29-30z" fill="#f66a57"/>
+  <path d="M152 238q-6 13-9 29 36 37 101 15l14-21q-58 21-106-23M168 195l-9 20q43 38 103 21l1-21q-55 15-95-20" fill="#ffd1b0"/>
+  <path d="M223 206l23 11 15 53q-29 19-62-3-15-11-10-34z" fill="#ce3b35"/>
+  <path d="M259 180l32 20 40-5 8 13-62 18z" fill="#963b24"/>
+  <!-- Head in profile -->
+  <path d="M237 95l26-33 59 25 2 23 14 11q3 4-12 6-8 38-47 20l-9 26-47-18 22-27z" fill="#bb502c"/>
+  <path d="M247 131q-14-6-23-30-9-26 19-46 37-24 86 4l17-6q0 27-34 31l-32 2-6 23q-13-15-21-4-5 11 5 16z" fill="#201d22"/>
+  <path d="M242 79q-24-28-24-46-37 0-54 21l-28-5q15 30 45 32 26 1 47 9" fill="#201d22"/>
+  <circle cx="209" cy="59" r="37" fill="#201d22"/>
+  <path d="M220 56q22-8 24 22" stroke="#fa586b" stroke-width="10"/>
+  <path d="M267 101l69-6" stroke="#211d19" stroke-width="6" stroke-linecap="round"/>
+  <path d="M281 98q5 30 21 17 7-6 7-19zm34-2q8 28 19 12l4-14z" fill="#211d19"/>
+  <path d="M296 123q11 6 25 3-19 25-25-3" fill="#fffde7"/>
+  <circle cx="257" cy="119" r="5.7" fill="#ffbc23"/>
+  <path d="M228 131q21 18 57 17l-3 19-16 2-13 19q-42-7-47-29z" fill="#ffb327"/>
+  <!-- Forearm and laptop -->
+  <path d="M212 182q32-8 35 45l34-11 6 27q-83 39-91-9-9-38 16-52" fill="#f66a57"/>
+  <path d="M193 211l47-11 5 16-52 12zm12 37 72-23 3 12-57 21q-12-3-18-10" fill="#ffd1b0"/>
+  <path d="M268 220q14-10 33-11l21-16 20 1q14 3 17 15l-23 2-11 6-12-2q-23 20-42 22" fill="#bb502c"/>
+  <path d="M303 211l144-9-4 10-135 8z" fill="#373141"/>
+  <path d="M357 208l36-78 99-2-40 80-6 4z" fill="#59539e"/>
+  <path d="M359 211l39-77 99-5-43 78z" fill="#aaa9fc"/>
+  <path d="M428 152l2 12 13 1-13 8-5 12-4-10-13-1 13-9z" fill="#fffde7"/>
+</svg>

@@ -12,6 +12,9 @@ import { useEffect, useRef, useState } from "react";
 import { startCapture, type Capture } from "@/lib/capture";
 import { api } from "@/lib/client";
 import type { Language, Outcome } from "@/lib/scenario";
+import { demoCopy } from "@/lib/demo-copy";
+import { htmlLanguage } from "@/lib/languages";
+import { useLocale } from "./locale";
 import { Button } from "./ui/button";
 
 const bars = [
@@ -31,6 +34,8 @@ export function Recorder({
   onActive: () => void;
   onExamples: () => void;
 }) {
+  const { locale } = useLocale();
+  const d = demoCopy(locale);
   const [stage, setStage] = useState<Stage>("idle");
   const [elapsed, setElapsed] = useState(0);
   const [level, setLevel] = useState(0);
@@ -160,10 +165,11 @@ export function Recorder({
       {stage === "edit" || sending ? (
         <>
           <label htmlFor="answer">
-            {voice ? "Check your transcript" : "Your reply"}
+            {voice ? d("Check your transcript") : d("Your reply")}
           </label>
           <textarea
             id="answer"
+            lang={htmlLanguage(language)}
             value={text}
             onChange={(e) => setText(e.target.value)}
             rows={4}
@@ -171,14 +177,14 @@ export function Recorder({
             disabled={sending}
             placeholder={
               language === "en"
-                ? "What would you say to Meera?"
-                : "आप मीरा को क्या जवाब देंगे?"
+                ? "What would you say to Parthi?"
+                : demoCopy(language)("What would you say?")
             }
           />
           <div className="flex flex-wrap justify-between items-center gap-2">
             <Button disabled={sending} onClick={reset}>
               <RotateCcw size={16} />
-              Back to mic
+              {d("Back to mic")}
             </Button>
             <Button
               variant="filled"
@@ -190,7 +196,7 @@ export function Recorder({
               ) : (
                 <Send size={17} />
               )}
-              {sending ? "Sending…" : "Send reply"}
+              {sending ? d("Sending…") : d("Send reply")}
             </Button>
           </div>
         </>
@@ -199,7 +205,7 @@ export function Recorder({
           <div className="meter">
             {wave}
             <Button
-              aria-label={recording ? "Stop recording" : "Start recording"}
+              aria-label={recording ? d("Stop recording") : d("Start recording")}
               variant="icon"
               className={recording ? "mic recording" : "mic"}
               disabled={waiting}
@@ -217,20 +223,20 @@ export function Recorder({
           </div>
           <p className="mic-label" aria-live="polite">
             {recording
-              ? "Tap to stop"
+              ? d("Tap to stop")
               : stage === "permission"
-                ? "Waiting for microphone…"
+                ? d("Waiting for microphone…")
                 : stage === "transcribing"
-                  ? "Transcribing…"
-                  : "Tap to speak"}
+                  ? d("Transcribing…")
+                  : d("Tap to speak")}
           </p>
           <p className="mic-note">
             {recording
               ? "0:" + String(elapsed).padStart(2, "0") + " / 0:20"
-              : "Up to 20 seconds"}
+              : d("Up to 20 seconds")}
           </p>
           {recording || waiting ? (
-            <Button onClick={reset}>Cancel</Button>
+            <Button onClick={reset}>{d("Cancel")}</Button>
           ) : (
             <div className="alternatives">
               <Button
@@ -241,9 +247,9 @@ export function Recorder({
                 }}
               >
                 <Keyboard size={18} />
-                Type instead
+                {d("Type instead")}
               </Button>
-              <Button onClick={onExamples}>Sample replies</Button>
+              <Button onClick={onExamples}>{d("Sample replies")}</Button>
             </div>
           )}
         </>

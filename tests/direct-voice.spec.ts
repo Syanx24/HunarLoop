@@ -1,0 +1,117 @@
+import { randomUUID } from "node:crypto";
+import { expect, test, type Page } from "@playwright/test";
+import { installSyntheticMic } from "./synthetic-mic";
+
+const calls = { communication: "en", sales: "bn" } as const;
+type Skill = keyof typeof calls;
+
+test.use({ viewport: { width: 360, height: 800 }, reducedMotion: "reduce" });
+
+test.beforeEach(async ({ page }) => {
+  // Fail closed if the test runner ever points at a configured server.
+  const status = await page.request.get("/api/practice");
+  await expect(status).toBeOK();
+  expect((await status.json()).live).toBe(false);
+});
+
+async function profile(page: Page) {
+  const response = await page.request.get("/api/account");
+  await expect(response).toBeOK();
+  return (await response.json()).profile;
+}
+
+async function checkWidth(page: Page) {
+  await page.evaluate(() => document.fonts.ready.then(() => true));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth))
+    .toBeLessThanOrEqual(page.viewportSize()!.width);
+}
+
+async function practise(page: Page, skill: Skill) {
+  const language = calls[skill];
+  await page.goto("/practice/" + skill);
+  const scene = page.locator("[data-roleplay]");
+  await expect(scene).toHaveAttribute("data-roleplay", skill);
+  await expect(scene).toHaveAttribute("data-stage", "idle");
+  await checkWidth(page);
+  await scene.getByRole("button", { name: /^(Start call|কল শুরু করুন)$/u }).click();
+  for (let turn = 1; turn <= 3; turn++) {
+    await expect(scene.getByText(turn + " / 3", { exact: true })).toBeVisible();
+    const prompt = scene.getByRole("heading", { level: 1 });
+    await expect(prompt).toHaveAttribute("lang", language);
+    await expect(prompt).toContainText(language === "bn" ? /[\u0980-\u09ff]/u : /[a-z]/i);
+    await checkWidth(page);
+    await scene.locator("details[open] button").first().click();
+  }
+  const report = page.locator("[data-role-report]");
+  await expect(report.getByRole("heading", { level: 1 }))
+    .toHaveText(/^(Readiness Gap Report|প্রস্তুতির রিপোর্ট)$/u);
+  await expect(report.locator("progress")).toHaveCount(6);
+  await expect(report.locator('blockquote[lang="' + language + '"]')).toHaveCount(6);
+  await checkWidth(page);
+}
+
+for (const skill of ["communication", "sales"] as const) {
+  test("guest can open " + skill + " directly and get feedback", async ({ page }) => {
+    expect(await profile(page)).toBeNull();
+    await practise(page, skill);
+    expect(await profile(page)).toBeNull();
+  });
+
+  test("direct " + skill + " records through the guest endpoint and lets me review my words", async ({ page }, info) => {
+    await installSyntheticMic(page);
+    const language = calls[skill];
+    const text = language === "bn" ? "আপনার বাজেট কত?" : "We built a booking app.";
+    let recorded = false;
+    await page.route("**/api/practice/roleplay", async route => {
+      const req = route.request();
+      if (req.headers()["content-type"].startsWith("multipart/")) {
+        const audio = req.postDataBuffer()!;
+        recorded = audio.includes("RIFF") && audio.includes("WAVEfmt ") && audio.includes("transcribe");
+        return route.fulfill({ json: { text } });
+      }
+      const input = req.postDataJSON();
+      expect(input).toMatchObject({ skill, language, lesson: 1 });
+      if (input.kind === "voice") return route.fulfill({ status: 503, json: { error: "Offline" } });
+      const original = await route.fetch();
+      await route.fulfill({ response: original, json: { ...await original.json(), live: true } });
+    });
+    await page.goto("/practice/" + skill);
+    const scene = page.locator("[data-roleplay]");
+    await expect(scene.getByRole("button", { name: "Start call" })).toBeVisible();
+    await page.screenshot({ path: info.outputPath(skill + ".png"), fullPage: true });
+    await scene.getByRole("button", { name: "Start call" }).click();
+    await expect(scene).toHaveAttribute("data-stage", "ready");
+    await scene.getByRole("button", { name: "Tap to speak" }).click();
+    await expect(scene.getByText("0:01 / 0:20")).toBeVisible();
+    await scene.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(scene.getByRole("textbox")).toHaveValue(text);
+    expect(recorded).toBe(true);
+  });
+}
+
+test("direct practice preserves the signed-in learner's course, progress and XP", async ({
+  page, baseURL,
+}) => {
+  test.setTimeout(90_000);
+  const headers = { Origin: new URL(baseURL!).origin };
+  const track = { skill: "dsa", language: "cpp" };
+  const signup = await page.request.post("/api/account", {
+    headers,
+    data: {
+      action: "signup", name: "Tara", email: randomUUID() + "@example.test",
+      password: randomUUID(), role: "student", goal: "job", ...track,
+    },
+  });
+  await expect(signup).toBeOK();
+  const activity = await page.request.post("/api/account", {
+    headers,
+    data: { action: "activity", ...track, step: 0, result: "pass" },
+  });
+  await expect(activity).toBeOK();
+  const before = await profile(page);
+  expect(before).toMatchObject({ ...track, journey: { cursor: 1 } });
+  for (const skill of ["communication", "sales"] as const) {
+    await practise(page, skill);
+    expect(await profile(page)).toEqual(before);
+  }
+});

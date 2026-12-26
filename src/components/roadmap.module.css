@@ -252,6 +252,48 @@
 .nodes li {
   position: relative;
 }
+.nodes li:nth-child(even) .curve {
+  transform: scaleX(-1);
+}
+.state {
+  position: absolute;
+  inset: auto -4px -4px auto;
+  color: var(--ink);
+  width: 22px;
+  aspect-ratio: 1;
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  display: grid;
+  place-content: center;
+  border-radius: 50%;
+}
+.reward,
+.stats,
+.stats span {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  font-weight: 620;
+  font-size: 14px;
+}
+.stats {
+  margin: -6px 0 14px;
+  flex-wrap: wrap;
+}
+.stats span {
+  background: var(--tint);
+  padding: 5px 12px;
+  border-radius: 40px;
+}
+.stats span:first-child { background: #ffedbc; }
+.reward {
+  border: 2px dashed var(--unit);
+  border-radius: 22px;
+  padding: 14px;
+  justify-content: center;
+  margin: 0 0 26px;
+}
+.unit[data-won="true"] .reward { background: #fff0b6; }
 .curve {
   position: absolute;
   left: var(--inset);
@@ -271,7 +313,7 @@
   border-radius: 50px;
   padding-left: calc(var(--inset) - var(--size) / 2);
 }
-.nodes li + li button {
+.nodes li:nth-child(even) button {
   flex-direction: row-reverse;
   text-align: right;
   padding-left: 0;
@@ -282,6 +324,7 @@
   color: var(--muted);
 }
 .node {
+  position: relative;
   flex: none;
   display: grid;
   place-items: center;

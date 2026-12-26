@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect } from "@playwright/test";
+import { resume, seedSteps } from "./activity-flow";
 
 // Synthetic speech substitute. Host boundaries deliberately differ from
 // the offline recordings, so a stale cursor or timestamp is observable.
@@ -75,7 +76,8 @@ test("language selector, on-demand Bulbul timing, replay and outage fallback", a
     });
   });
   await page.goto("/learn");
-  await button("Start lesson").click();
+  await seedSteps(page, "dsa", "cpp", 0, 2);
+  await resume(page, 2);
   await expect(language).toHaveValue("en");
   await expect(language.locator("option")).toHaveCount(10);
   await expect(page.getByText("Sarvam Bulbul")).toBeVisible();
@@ -100,7 +102,7 @@ test("language selector, on-demand Bulbul timing, replay and outage fallback", a
     animations: "disabled",
   });
   await button("My path").click();
-  await button("Start lesson").click();
+  await resume(page, 2);
   await expect(language).toHaveValue("bn");
   await language.selectOption("ta");
   await expect(lines.first()).toContainText(/[\u0b80-\u0bff]/);
@@ -113,5 +115,6 @@ test("language selector, on-demand Bulbul timing, replay and outage fallback", a
   await expect(button("Pause podcast")).toBeVisible();
   expect(calls).toBe(2);
   await button("Start practice").click();
+  await expect(page.locator('[data-activity="3"]')).toBeVisible();
   await expect(page.locator("pre")).toContainText("std::cout");
 });

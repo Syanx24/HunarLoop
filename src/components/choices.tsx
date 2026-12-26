@@ -1,6 +1,8 @@
 import { Check, Languages, type LucideIcon } from "lucide-react";
 import { allowedLanguages, type Profile, type Skill } from "@/lib/profile";
-import { SkillArt, skills, languageNames } from "./skills";
+import { SkillArt, skillCards, languageNames } from "./skills";
+import { useLocale } from "./locale";
+import { onboardingText } from "@/lib/entry-onboarding";
 
 type Option<T> = { id: T; label: string; icon?: LucideIcon; native?: string };
 const native: Partial<Record<Profile["language"], string>> = {
@@ -56,7 +58,7 @@ export function Choices<T extends number | string>({
               <Check size={17} aria-hidden="true" />
             )}
             {native && (
-              <small aria-hidden="true" lang={String(id)}>
+              <small aria-hidden="true" lang={String(id)} dir="auto">
                 {native}
               </small>
             )}
@@ -79,11 +81,12 @@ export function SkillPicker({
   skill?: Skill;
   select: (id: Skill) => void;
 }) {
+  const { locale } = useLocale();
   return (
     <fieldset className="skill-picks">
-      <legend className="sr-only">Choose a skill</legend>
+      <legend className="sr-only">{onboardingText[locale].chooseSkill}</legend>
       <div>
-        {skills.map((item) => (
+        {skillCards(locale).map((item) => (
           <label key={item.id} className={"tone-" + item.id}>
             <input
               className="sr-only"
@@ -122,14 +125,16 @@ export function LanguagePicker({
   value: Preferences;
   onChange: (v: Preferences) => void;
 }) {
+  const { locale } = useLocale();
+  const t = onboardingText[locale];
   return (
     <div className={"schedule schedule-" + skill}>
       <Choices<Profile["language"]>
         compact
         label={
           skill === "dsa" || skill === "aiml"
-            ? "Programming language"
-            : "Practice language"
+            ? t.codeLanguage
+            : t.practiceLanguage
         }
         icon={Languages}
         value={value.language}

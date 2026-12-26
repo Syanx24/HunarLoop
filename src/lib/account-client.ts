@@ -1,7 +1,7 @@
 import type { Profile, Skill } from "@/lib/profile";
 
 type Action =
-  | (Omit<Profile, "completed" | "readyForPractice"> & {
+  | (Omit<Profile, "completed" | "readyForPractice" | "journey"> & {
       action: "signup";
       password: string;
     })
@@ -10,6 +10,14 @@ type Action =
       skill: Skill;
       language: Profile["language"];
       lesson: number;
+    }
+  | {
+      action: "activity";
+      skill: Skill;
+      language: Profile["language"];
+      step: number;
+      result: "pass" | "miss";
+      score?: number;
     }
   | { action: "login"; email: string; password: string }
   | { action: "logout" }

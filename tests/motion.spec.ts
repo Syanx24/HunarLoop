@@ -1,28 +1,26 @@
 import { expect, test, type Page } from "@playwright/test";
 
-test("screen changes reveal content without blocking controls", async ({
+async function expectNoScreenOverlay(page: Page) {
+  const animation = await page.getByRole("main").evaluate(
+    (el) => getComputedStyle(el, "::after").animationName,
+  );
+  expect(animation).toBe("none");
+}
+
+test("screen changes have no animated overlay and keep controls usable", async ({
   page,
-}, info) => {
+}) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: "no-preference" });
   await page.goto("/");
-  await page.addStyleTag({
-    content:
-      "main::after { animation-play-state: paused !important; animation-delay:-110ms !important; }",
-  });
+  await expectNoScreenOverlay(page);
   await page.getByRole("link", { name: "Sign up" }).click();
   await expect(
     page.getByRole("heading", { name: "Create your account" }),
   ).toBeVisible();
-  const main = page.getByRole("main");
-  const ring = await main.evaluate((el) => {
-    const css = getComputedStyle(el, "::after");
-    return { name: css.animationName, pointer: css.pointerEvents };
-  });
-  expect(ring).toEqual({ name: "open-ring", pointer: "none" });
+  await expectNoScreenOverlay(page);
   await page.getByLabel("Your name").click();
   await expect(page.getByLabel("Your name")).toBeFocused();
-  await page.screenshot({ path: info.outputPath("transition.png") });
 });
 
 // Record effects in the page so an assertion never has to catch a short-lived
@@ -63,7 +61,7 @@ async function openRoles(page: Page) {
     .getByRole("main")
     .getByRole("link", { name: "Start learning" })
     .press("Enter");
-  await page.getByLabel("Your name").fill("Mira");
+  await page.getByLabel("Your name").fill("Parthi");
   await page.getByLabel("Email address").fill("motion@example.test");
   await page
     .getByLabel("Password", { exact: true })

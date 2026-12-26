@@ -1,4 +1,8 @@
 import { test, expect, type Page } from "@playwright/test";
+import { installSyntheticMic } from "./synthetic-mic";
+import { spokenLanguages } from "../src/lib/profile";
+import { examples, question } from "../src/lib/scenario";
+import { htmlLanguage } from "../src/lib/languages";
 
 // The E2E server intentionally has no API key. All live scenarios below intercept
 // the local endpoint, so normal test runs never use Sarvam credits.
@@ -12,6 +16,29 @@ async function loadExample(page: Page) {
   });
   await page.evaluate(() => document.fonts.ready.then(() => true));
 }
+
+test("guest practice supports all ten question and callback languages on mobile", async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await loadExample(page);
+  const picker = page.getByLabel("Practice language");
+  await expect(picker.locator("option")).toHaveCount(10);
+  for (const language of spokenLanguages) {
+    await picker.selectOption(language);
+    const quote = page.locator(".caller .quote");
+    await expect(quote).toHaveAttribute("lang", htmlLanguage(language));
+    await expect(quote).toContainText(question[language]);
+    await expect(page.locator(".samples .example")).toHaveCount(3);
+    const accurate = examples[language].find((example) => example.verdict === "accurate")!;
+    await page.locator(".samples .example").filter({ hasText: accurate.text }).click();
+    await expect(quote).toContainText(accurate.reply);
+    await expect(page.locator(".feedback")).toContainText(accurate.feedback);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(360);
+    await page.getByRole("button", { name: "Try again" }).click();
+  }
+  await page.locator("[data-app-language]").selectOption("bn");
+  await page.reload();
+  await expect(page.locator(".caller .quote")).toContainText(question.bn);
+});
 
 test("a sample callback changes with the promise and can be reset", async ({
   page,
@@ -103,19 +130,7 @@ test("microphone denial allows a typed answer and playback failure keeps the tex
 test("a synthetic recording can be reviewed, edited and sent", async ({
   page,
 }) => {
-  // A local tone exercises browser encoding without touching a real microphone.
-  await page.addInitScript(() => {
-    Object.defineProperty(navigator.mediaDevices, "getUserMedia", {
-      value: async () => {
-        const ctx = new AudioContext();
-        const target = ctx.createMediaStreamDestination();
-        const oscillator = ctx.createOscillator();
-        oscillator.connect(target);
-        oscillator.start();
-        return target.stream;
-      },
-    });
-  });
+  await installSyntheticMic(page);
   let sentText = "";
   let wav = false;
   await page.route("**/api/practice", (route) => {

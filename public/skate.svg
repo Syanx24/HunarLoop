@@ -1,67 +1,202 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 480" fill="none">
+  <style>
+    /* One six-second ride. The artwork stays still when motion is reduced. */
+    @media (prefers-reduced-motion: no-preference) {
+      .ride { animation: glide 6s ease-in-out infinite; }
+      .jump { animation: hop 6s linear infinite; }
+      .deck { transform-origin: 350px 388px; animation: pitch 6s ease-in-out infinite; }
+      .shadow { transform-origin: 346px 444px; animation: distance 6s ease-in-out infinite; }
+      .tire { animation: roll .6s linear infinite; }
+      .knees { transform-origin: 310px 331px; animation: flex 6s ease-in-out infinite; }
+      .body { transform-origin: 215px 289px; animation: balance 6s ease-in-out infinite; }
+      .head { transform-origin: 257px 144px; animation: nod 3s ease-in-out -.18s infinite; }
+      .hair { transform-origin: 232px 70px; animation: flutter 1.5s ease-in-out -.4s infinite; }
+      .hands { transform-origin: 217px 210px; animation: steady 3s ease-in-out -.5s infinite; }
+      .wrist { transform-origin: 270px 226px; animation: type 1.5s ease-in-out infinite; }
+      .gold { animation: gust 1.5s linear infinite; }
+      .orange { animation: ribbon 1.5s linear -.24s infinite; }
+      .ribbon { transform-origin: 237px 154px; animation: flutter 3s ease-in-out infinite; }
+      .wind { animation: slipstream 1.5s linear infinite; }
+      .trail { animation: breeze 3s linear infinite; }
+      .cloud { animation: drift 6s ease-in-out infinite; }
+      .shine { transform-box: fill-box; transform-origin: center; animation: glint 3s ease-in-out infinite; }
+      .near { animation-delay: -1s; }
+      .far { animation-delay: -2s; }
+      .low { animation-delay: -.65s; }
+    }
+    @keyframes glide {
+      0%, 100% { transform: translateX(1px); }
+      32% { transform: translateX(7px); }
+      50% { transform: translateX(4px); }
+      72% { transform: translateX(11px); }
+    }
+    /* Take off quickly, coast through the apex, compress on landing. */
+    @keyframes hop {
+      0%, 52% { transform: translateY(0); animation-timing-function: cubic-bezier(.33,.66,.67,1); }
+      58% { transform: translateY(-17px); animation-timing-function: cubic-bezier(.33,0,.67,.34); }
+      64%, 100% { transform: translateY(0); }
+    }
+    @keyframes pitch {
+      0%, 49%, 67%, 100% { transform: rotate(0); }
+      55% { transform: rotate(-3.2deg); }
+      63% { transform: rotate(.7deg); }
+    }
+    @keyframes distance {
+      0%, 51%, 65%, 100% { transform: scaleX(1); opacity: .22; }
+      58% { transform: scaleX(.74); opacity: .12; }
+    }
+    @keyframes roll { to { transform: rotate(360deg); } }
+    @keyframes flex {
+      0%, 43%, 75%, 100% { transform: scaleY(1); }
+      50%, 66% { transform: scaleY(.92); }
+      57% { transform: scaleY(1.02); }
+    }
+    @keyframes balance {
+      0%, 100% { transform: translateY(0) rotate(0); }
+      16%, 86% { transform: translateY(3px) rotate(1.1deg); }
+      33% { transform: translateY(-2px) rotate(-.7deg); }
+      50% { transform: translateY(9px) rotate(2.5deg); }
+      57% { transform: translateY(5px) rotate(-.6deg); }
+      62% { transform: translateY(0) rotate(-.7deg); }
+      66% { transform: translateY(9px) rotate(2.6deg); }
+      74% { transform: translateY(-1px) rotate(-.6deg); }
+    }
+    @keyframes nod {
+      0%, 100% { transform: rotate(-1deg); }
+      44% { transform: rotate(2.2deg); }
+      78% { transform: rotate(.3deg); }
+    }
+    @keyframes flutter {
+      0%, 100% { transform: rotate(-2deg); }
+      50% { transform: rotate(2.4deg); }
+    }
+    @keyframes steady {
+      0%, 100% { transform: rotate(.6deg); }
+      50% { transform: rotate(-1.3deg); }
+    }
+    @keyframes type {
+      0%, 16%, 36%, 70%, 100% { transform: rotate(0); }
+      8%, 28%, 61% { transform: rotate(-2.7deg); }
+    }
+    /* The crests travel towards the tips while the knot stays anchored. */
+    @keyframes gust {
+      0%, 100% { d: path("M261 146C172 188 121 92 6 134L24 165L17 186C87 146 152 215 253 166Z"); }
+      25% { d: path("M261 146C172 169 113 105 10 115L27 148L18 172C87 149 146 195 253 166Z"); }
+      50% { d: path("M261 146C172 149 118 135 6 134L23 165L12 187C86 171 145 178 253 166Z"); }
+      75% { d: path("M261 146C172 166 116 109 8 153L28 181L21 202C92 155 146 198 253 166Z"); }
+    }
+    @keyframes ribbon {
+      0%, 100% { d: path("M237 148C131 139 117 214 37 188L52 216Q129 231 237 148Z"); }
+      25% { d: path("M237 148C135 151 117 196 36 173L52 202Q129 239 237 148Z"); }
+      50% { d: path("M237 148C138 161 116 182 37 188L53 216Q133 213 237 148Z"); }
+      75% { d: path("M237 148C129 146 111 196 39 202L55 230Q124 223 237 148Z"); }
+    }
+    @keyframes slipstream {
+      0% { transform: translateX(16px); opacity: 0; }
+      24%, 65% { opacity: 1; }
+      100% { transform: translateX(-37px); opacity: 0; }
+    }
+    @keyframes breeze { to { stroke-dashoffset: 68; } }
+    @keyframes drift {
+      0%, 100% { transform: translate(0, 0); }
+      50% { transform: translate(-19px, 3px); }
+    }
+    @keyframes glint {
+      0%, 100% { transform: scale(.8) rotate(-6deg); }
+      38% { transform: scale(1.09) rotate(5deg); }
+      67% { transform: scale(.92) rotate(0); }
+    }
+  </style>
   <!-- Wind and cloud bank -->
   <g fill="#fffef2">
-    <path d="M438 110q2-16 21-16 9-34 40-18 21-48 59-2 15-9 31 9l24 1v26z"/>
-    <path d="M1 320q4-14 23-13 13-30 41-15 8-7 23-2 26 0 29 16h21q17 1 17 11z"/>
-    <ellipse cx="74" cy="265" rx="26" ry="6"/>
-    <ellipse cx="423" cy="64" rx="22" ry="6"/>
-    <ellipse cx="563" cy="152" rx="30" ry="7"/>
+    <path class="cloud" d="M438 110q2-16 21-16 9-34 40-18 21-48 59-2 15-9 31 9l24 1v26z"/>
+    <path class="cloud far" d="M1 320q4-14 23-13 13-30 41-15 8-7 23-2 26 0 29 16h21q17 1 17 11z"/>
+    <ellipse class="cloud near" cx="74" cy="265" rx="26" ry="6"/>
+    <ellipse class="cloud low" cx="423" cy="64" rx="22" ry="6"/>
+    <ellipse class="cloud far" cx="563" cy="152" rx="30" ry="7"/>
   </g>
   <g stroke="#272026" stroke-width="3.7" stroke-linecap="round">
-    <path d="M72 236l68-3m-22-11 35-1M43 359l102-4m-48 19 66-5M128 389l34-2M499 211l35-16m-27 30 25-1m-32 13 14 9M365 89l15-20m-3 32 27-8"/>
-    <path d="M30 184c74-31 69-108 35-90s17 70 103 7" stroke-dasharray="6 11" stroke-width="2.7"/>
+    <path class="wind near" d="M72 236l68-3m-22-11 35-1"/>
+    <path class="wind low" d="M43 359l102-4m-48 19 66-5M128 389l34-2"/>
+    <path d="M499 211l35-16m-27 30 25-1m-32 13 14 9M365 89l15-20m-3 32 27-8"/>
+    <path class="trail" d="M30 184c74-31 69-108 35-90s17 70 103 7" stroke-dasharray="6 11" stroke-width="2.7"/>
   </g>
   <g fill="#211d19">
-    <path d="M120 44q5 24 20 25-20 2-20 23-3-23-21-23 17-2 21-25M531 261q3 19 19 20-17 4-19 22-1-17-19-22 16-2 19-20"/>
-    <path d="M128 258q0 10 10 12-10 1-10 12-3-12-12-12 10-2 12-12"/>
+    <path class="shine low" d="M120 44q5 24 20 25-20 2-20 23-3-23-21-23 17-2 21-25"/>
+    <path class="shine near" d="M531 261q3 19 19 20-17 4-19 22-1-17-19-22 16-2 19-20"/>
+    <path class="shine far" d="M128 258q0 10 10 12-10 1-10 12-3-12-12-12 10-2 12-12"/>
   </g>
   <!-- Kicked-up deck -->
-  <g transform="rotate(-7 350 388)">
-    <ellipse cx="346" cy="444" rx="126" ry="6" fill="#211d19" opacity=".22"/>
-    <g fill="#211d19">
-      <path d="M239 392h37v16h-37zm189 0h34v16h-34z"/>
-      <circle cx="254" cy="411" r="18"/><circle cx="448" cy="411" r="18"/>
+  <g class="ride">
+    <g transform="rotate(-7 350 388)">
+      <ellipse class="shadow" cx="346" cy="444" rx="126" ry="6" fill="#211d19" opacity=".22"/>
     </g>
-    <g fill="#ffffe9"><circle cx="254" cy="411" r="6"/><circle cx="448" cy="411" r="6"/></g>
-    <path d="M182 367Q201 386 230 385h239q28 0 43-19l9 2q-12 32-55 32H230q-44-1-54-29z" fill="#262029"/>
-    <path d="M178 365q23 16 48 15h243q26 0 48-18 9-2 6 6-16 23-56 23H228q-38-1-54-21-1-5 4-5" fill="#ed544f"/>
-    <!-- Far leg and shoe -->
-    <path d="M228 269l163-42q65-14 52 39l-45 76-49-12 27-61-135 48z" fill="#393248"/>
-    <path d="M352 325l46 7-16 26-38-6z" fill="#ffffe9"/>
-    <path d="M342 341l34 10 16-9q16 18 49 22 14 3 15 14h-121q-6-23 7-37" fill="#5b59bd"/>
-    <path d="M335 373h120l3 7H334z" fill="#ffffe9"/>
-    <path d="M397 351l-9 9m22-4-9 8" stroke="#ffffe9" stroke-width="4" stroke-linecap="round"/>
-    <!-- Near leg and shoe -->
-    <path d="M173 264l154-35q39-1 40 35-3 17-47 76l-57-19 31-44q-38 31-83 40-62 4-38-53" fill="#201d22"/>
-    <path d="M269 322l48 17-17 18-40-7z" fill="#ffffe9"/>
-    <path d="M259 341l33 13 14-10q16 19 49 22 13 5 12 13H250q-8-22 9-38" fill="#6562da"/>
-    <path d="M249 373h119v7H249z" fill="#ffffe9"/>
-    <path d="M309 353l-8 7m21-2-7 6" stroke="#ffffe9" stroke-width="4" stroke-linecap="round"/>
+    <g class="jump">
+      <g class="deck">
+        <g transform="rotate(-7 350 388)">
+          <g fill="#211d19">
+          <path d="M239 392h37v16h-37zm189 0h34v16h-34z"/>
+          <circle cx="254" cy="411" r="18"/><circle cx="448" cy="411" r="18"/>
+          </g>
+          <g transform="translate(254 411)">
+            <path class="tire" d="M-10-7a12 12 0 0 1 9-5M10 7a12 12 0 0 1-9 5" stroke="#fffef2" stroke-opacity=".42" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <g transform="translate(448 411)">
+            <path class="tire" d="M-10-7a12 12 0 0 1 9-5M10 7a12 12 0 0 1-9 5" stroke="#fffef2" stroke-opacity=".42" stroke-width="2.5" stroke-linecap="round"/>
+          </g>
+          <g fill="#ffffe9"><circle cx="254" cy="411" r="6"/><circle cx="448" cy="411" r="6"/></g>
+          <path d="M182 367Q201 386 230 385h239q28 0 43-19l9 2q-12 32-55 32H230q-44-1-54-29z" fill="#262029"/>
+          <path d="M178 365q23 16 48 15h243q26 0 48-18 9-2 6 6-16 23-56 23H228q-38-1-54-21-1-5 4-5" fill="#ed544f"/>
+          <!-- Far leg and shoe -->
+          <path class="knees" d="M228 269l163-42q65-14 52 39l-45 76-49-12 27-61-135 48z" fill="#393248"/>
+          <path d="M352 325l46 7-16 26-38-6z" fill="#ffffe9"/>
+          <path d="M342 341l34 10 16-9q16 18 49 22 14 3 15 14h-121q-6-23 7-37" fill="#5b59bd"/>
+          <path d="M335 373h120l3 7H334z" fill="#ffffe9"/>
+          <path d="M397 351l-9 9m22-4-9 8" stroke="#ffffe9" stroke-width="4" stroke-linecap="round"/>
+          <!-- Near leg and shoe -->
+          <path class="knees" d="M173 264l154-35q39-1 40 35-3 17-47 76l-57-19 31-44q-38 31-83 40-62 4-38-53" fill="#201d22"/>
+          <path d="M269 322l48 17-17 18-40-7z" fill="#ffffe9"/>
+          <path d="M259 341l33 13 14-10q16 19 49 22 13 5 12 13H250q-8-22 9-38" fill="#6562da"/>
+          <path d="M249 373h119v7H249z" fill="#ffffe9"/>
+          <path d="M309 353l-8 7m21-2-7 6" stroke="#ffffe9" stroke-width="4" stroke-linecap="round"/>
+        </g>
+      </g>
+      <g class="body">
+        <!-- Streaming scarf and loose jacket -->
+        <g class="ribbon">
+          <path class="gold" d="M261 146C172 188 121 92 6 134l18 31-7 21c70-40 135 29 236-20" fill="#ffaf18"/>
+          <path class="orange" d="M237 148C131 139 117 214 37 188l15 28q77 15 185-68" fill="#f47c28"/>
+        </g>
+        <path d="M210 151q-49 24-60 89l-13 42q20 43 97 26l32-28-2-98-29-30z" fill="#f66a57"/>
+        <path d="M152 238q-6 13-9 29 36 37 101 15l14-21q-58 21-106-23M168 195l-9 20q43 38 103 21l1-21q-55 15-95-20" fill="#ffd1b0"/>
+        <path d="M223 206l23 11 15 53q-29 19-62-3-15-11-10-34z" fill="#ce3b35"/>
+        <path d="M259 180l32 20 40-5 8 13-62 18z" fill="#963b24"/>
+        <!-- Head in profile -->
+        <g class="head">
+          <path d="M237 95l26-33 59 25 2 23 14 11q3 4-12 6-8 38-47 20l-9 26-47-18 22-27z" fill="#bb502c"/>
+          <path d="M247 131q-14-6-23-30-9-26 19-46 37-24 86 4l17-6q0 27-34 31l-32 2-6 23q-13-15-21-4-5 11 5 16z" fill="#201d22"/>
+          <g class="hair">
+            <path d="M242 79q-24-28-24-46-37 0-54 21l-28-5q15 30 45 32 26 1 47 9" fill="#201d22"/>
+            <circle cx="209" cy="59" r="37" fill="#201d22"/>
+          </g>
+          <path d="M220 56q22-8 24 22" stroke="#fa586b" stroke-width="10"/>
+          <path d="M267 101l69-6" stroke="#211d19" stroke-width="6" stroke-linecap="round"/>
+          <path d="M281 98q5 30 21 17 7-6 7-19zm34-2q8 28 19 12l4-14z" fill="#211d19"/>
+          <path d="M296 123q11 6 25 3-19 25-25-3" fill="#fffde7"/>
+          <circle cx="257" cy="119" r="5.7" fill="#ffbc23"/>
+        </g>
+        <path d="M228 131q21 18 57 17l-3 19-16 2-13 19q-42-7-47-29z" fill="#ffb327"/>
+        <!-- Forearm and laptop -->
+        <g class="hands">
+          <path d="M212 182q32-8 35 45l34-11 6 27q-83 39-91-9-9-38 16-52" fill="#f66a57"/>
+          <path d="M193 211l47-11 5 16-52 12zm12 37 72-23 3 12-57 21q-12-3-18-10" fill="#ffd1b0"/>
+          <path class="wrist" d="M268 220q14-10 33-11l21-16 20 1q14 3 17 15l-23 2-11 6-12-2q-23 20-42 22" fill="#bb502c"/>
+          <path d="M303 211l144-9-4 10-135 8z" fill="#373141"/>
+          <path d="M357 208l36-78 99-2-40 80-6 4z" fill="#59539e"/>
+          <path d="M359 211l39-77 99-5-43 78z" fill="#aaa9fc"/>
+          <path class="shine" d="M428 152l2 12 13 1-13 8-5 12-4-10-13-1 13-9z" fill="#fffde7"/>
+        </g>
+      </g>
+    </g>
   </g>
-  <!-- Streaming scarf and loose jacket -->
-  <path d="M261 146C172 188 121 92 6 134l18 31-7 21c70-40 135 29 236-20" fill="#ffaf18"/>
-  <path d="M237 148C131 139 117 214 37 188l15 28q77 15 185-68" fill="#f47c28"/>
-  <path d="M210 151q-49 24-60 89l-13 42q20 43 97 26l32-28-2-98-29-30z" fill="#f66a57"/>
-  <path d="M152 238q-6 13-9 29 36 37 101 15l14-21q-58 21-106-23M168 195l-9 20q43 38 103 21l1-21q-55 15-95-20" fill="#ffd1b0"/>
-  <path d="M223 206l23 11 15 53q-29 19-62-3-15-11-10-34z" fill="#ce3b35"/>
-  <path d="M259 180l32 20 40-5 8 13-62 18z" fill="#963b24"/>
-  <!-- Head in profile -->
-  <path d="M237 95l26-33 59 25 2 23 14 11q3 4-12 6-8 38-47 20l-9 26-47-18 22-27z" fill="#bb502c"/>
-  <path d="M247 131q-14-6-23-30-9-26 19-46 37-24 86 4l17-6q0 27-34 31l-32 2-6 23q-13-15-21-4-5 11 5 16z" fill="#201d22"/>
-  <path d="M242 79q-24-28-24-46-37 0-54 21l-28-5q15 30 45 32 26 1 47 9" fill="#201d22"/>
-  <circle cx="209" cy="59" r="37" fill="#201d22"/>
-  <path d="M220 56q22-8 24 22" stroke="#fa586b" stroke-width="10"/>
-  <path d="M267 101l69-6" stroke="#211d19" stroke-width="6" stroke-linecap="round"/>
-  <path d="M281 98q5 30 21 17 7-6 7-19zm34-2q8 28 19 12l4-14z" fill="#211d19"/>
-  <path d="M296 123q11 6 25 3-19 25-25-3" fill="#fffde7"/>
-  <circle cx="257" cy="119" r="5.7" fill="#ffbc23"/>
-  <path d="M228 131q21 18 57 17l-3 19-16 2-13 19q-42-7-47-29z" fill="#ffb327"/>
-  <!-- Forearm and laptop -->
-  <path d="M212 182q32-8 35 45l34-11 6 27q-83 39-91-9-9-38 16-52" fill="#f66a57"/>
-  <path d="M193 211l47-11 5 16-52 12zm12 37 72-23 3 12-57 21q-12-3-18-10" fill="#ffd1b0"/>
-  <path d="M268 220q14-10 33-11l21-16 20 1q14 3 17 15l-23 2-11 6-12-2q-23 20-42 22" fill="#bb502c"/>
-  <path d="M303 211l144-9-4 10-135 8z" fill="#373141"/>
-  <path d="M357 208l36-78 99-2-40 80-6 4z" fill="#59539e"/>
-  <path d="M359 211l39-77 99-5-43 78z" fill="#aaa9fc"/>
-  <path d="M428 152l2 12 13 1-13 8-5 12-4-10-13-1 13-9z" fill="#fffde7"/>
 </svg>

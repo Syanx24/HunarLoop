@@ -1,0 +1,77 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 0 664 824" width="664" height="824" role="img" aria-labelledby="title">
+  <title id="title">HunarLoop’s orange bear wearing a green beanie</title>
+  <defs>
+    <linearGradient id="fur" x1="0" y1="0" x2=".65" y2="1">
+      <stop stop-color="#ff8b39"/>
+      <stop offset="1" stop-color="#fb8430"/>
+    </linearGradient>
+    <linearGradient id="cream" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#fff8ed"/>
+      <stop offset="1" stop-color="#faeee4"/>
+    </linearGradient>
+    <linearGradient id="brim" x1="0" y1="0" x2=".8" y2="1">
+      <stop stop-color="#78c963"/>
+      <stop offset="1" stop-color="#66ba50"/>
+    </linearGradient>
+    <linearGradient id="shade" x1="0" y1="0" x2="0" y2="1">
+      <stop stop-color="#b74520" stop-opacity=".83"/>
+      <stop offset="1" stop-color="#cf5028" stop-opacity=".34"/>
+    </linearGradient>
+    <path id="bib" d="M142 503C152 447 207 413 274 418C335 421 401 450 441 495C469 526 482 583 460 621C432 669 357 687 294 673C214 656 128 581 142 503Z"/>
+    <clipPath id="bib-edge"><use href="#bib"/></clipPath>
+  </defs>
+  <g fill="#fa8838">
+    <path d="M177 649C186 694 193 743 216 764C236 782 299 793 330 779C352 769 350 743 356 701Z"/>
+    <path d="M403 682C414 737 408 771 436 781C469 794 528 785 548 757C579 715 587 630 571 555Z"/>
+  </g>
+  <g fill="#d8591c" opacity=".58">
+    <path d="M180 661L185 690C229 720 287 741 350 741L355 697Z"/>
+    <path d="M407 706L411 728Q443 716 459 693Z"/>
+  </g>
+  <g fill="#341b18">
+    <ellipse cx="297" cy="784" rx="4.3" ry="5.1" transform="rotate(-18 297 784)"/>
+    <ellipse cx="310" cy="782" rx="4.5" ry="5.5" transform="rotate(-22 310 782)"/>
+    <ellipse cx="323" cy="778" rx="4.5" ry="5.8" transform="rotate(-26 323 778)"/>
+    <ellipse cx="445" cy="784" rx="4.6" ry="5.6" transform="rotate(21 445 784)"/>
+    <ellipse cx="458" cy="786" rx="4.8" ry="5.5" transform="rotate(17 458 786)"/>
+    <ellipse cx="471" cy="787" rx="4.6" ry="5.3" transform="rotate(16 471 787)"/>
+  </g>
+  <g fill="#fc8736">
+    <ellipse cx="359" cy="88" rx="29" ry="31" transform="rotate(-19 359 88)"/>
+    <ellipse cx="527" cy="108" rx="30" ry="31" transform="rotate(24 527 108)"/>
+  </g>
+  <path fill="url(#fur)" d="M95 501C99 400 175 284 245 193C288 137 327 83 418 90C500 96 548 139 560 217C569 274 583 330 582 402C583 507 587 594 523 653C478 696 421 725 333 719C239 712 155 666 118 594C101 563 91 531 95 501Z"/>
+  <g fill="#fff1d7">
+    <ellipse cx="359" cy="87" rx="11.7" ry="11.2"/>
+    <ellipse cx="528" cy="108" rx="11.6" ry="11.5"/>
+  </g>
+  <use href="#bib" fill="url(#cream)"/>
+  <path fill="#ca531c" opacity=".58" d="M451 496C471 546 556 531 574 549L573 569Q520 586 471 570Z"/>
+  <path fill="#cd5d23" d="M116 488Q125 513 144 525L162 510Z"/>
+  <g clip-path="url(#bib-edge)" fill="#d6b8ac" opacity=".78">
+    <path d="M128 470C143 561 189 625 251 622C305 620 344 561 316 511L278 446Z"/>
+    <path d="M429 467C416 522 443 561 478 572L476 509Z"/>
+  </g>
+  <path fill="url(#fur)" d="M152 367C119 384 84 414 92 467C97 493 130 509 167 540C217 581 243 603 291 583C318 570 344 526 334 491C323 451 279 428 245 408Z"/>
+  <path fill="url(#fur)" d="M580 389C626 428 695 470 692 524C690 561 659 579 621 569C571 555 523 562 482 545C450 530 433 497 439 464C446 418 505 382 580 389Z"/>
+  <g fill="#381b15">
+    <path d="M315 546Q315 536 323 540Q334 546 329 561Q324 550 315 546Z"/>
+    <path d="M305 560Q303 550 312 555Q323 562 314 576Q314 565 305 560Z"/>
+    <path d="M294 577Q291 569 298 570Q307 575 296 586Q298 580 294 577Z"/>
+    <path d="M435 452Q441 434 456 438Q463 441 455 449Q444 446 435 452Z"/>
+    <path d="M435 473Q436 455 451 457Q458 459 451 467Q442 465 435 473Z"/>
+    <path d="M442 495Q433 481 444 477Q451 475 448 484Q442 486 442 495Z"/>
+  </g>
+  <path fill="url(#shade)" d="M343 236C348 293 420 323 474 311C508 304 527 268 515 230Z"/>
+  <path fill="url(#cream)" d="M344 226C350 192 387 169 426 171C474 174 524 205 516 249C510 288 472 308 421 300C372 293 338 267 344 226Z"/>
+  <g fill="#301c1a">
+    <circle cx="428" cy="164" r="8.8"/>
+    <circle cx="465" cy="170" r="8.5"/>
+    <path d="M389 191C389 171 415 166 442 171C471 175 507 189 502 208C498 226 474 247 440 241C412 236 389 211 389 191Z"/>
+  </g>
+  <path fill="none" stroke="#301c1a" stroke-width="5.2" stroke-linecap="round" d="M422 248Q428 254 438 253"/>
+  <path fill="url(#shade)" d="M405 92C398 116 448 137 478 130Q492 125 491 110Z"/>
+  <circle fill="#76bd5c" cx="461" cy="42" r="10.4"/>
+  <path fill="#4d9e39" d="M421 79Q431 41 461 49Q491 55 486 96Z"/>
+  <path fill="url(#brim)" d="M408 89C413 71 418 63 428 68C446 78 466 85 481 83C489 82 490 93 491 107C494 123 469 126 449 121C421 116 403 104 408 89Z"/>
+</svg>

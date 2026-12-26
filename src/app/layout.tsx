@@ -1,4 +1,8 @@
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
+import { spokenLanguages } from "@/lib/profile";
+import { htmlLanguage } from "@/lib/languages";
+import { LocaleProvider } from "@/components/locale";
 import "@fontsource-variable/outfit";
 import "@fontsource-variable/noto-sans-bengali";
 import "@fontsource-variable/noto-sans-tamil";
@@ -10,6 +14,7 @@ import "@fontsource-variable/noto-sans-malayalam";
 import "./globals.css";
 import "./journey.css";
 import "./motion.css";
+import "./activities.css";
 import { Interactions } from "@/components/interactions";
 
 export const metadata: Metadata = {
@@ -18,14 +23,18 @@ export const metadata: Metadata = {
     "Practise algorithms, AI and machine learning, workplace English and sales with short interactive challenges.",
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{ children: React.ReactNode }>) {
+  const preference = (await cookies()).get("hunarloop_locale")?.value;
+  const initial = spokenLanguages.find((code) => code === preference) ?? "en";
   return (
-    <html lang="en" data-scroll-behavior="smooth">
+    <html lang={htmlLanguage(initial)} data-scroll-behavior="smooth">
       <body>
-        {children}
-        <Interactions />
+        <LocaleProvider initial={initial}>
+          {children}
+          <Interactions />
+        </LocaleProvider>
       </body>
     </html>
   );
