@@ -10,7 +10,11 @@ import { configured, request, voicePodcastTurn, type PodcastTurn } from "./sarva
 import { fixedPromptAudio, voices } from "./podcast";
 import { validateTurn } from "./podcast-audio";
 import { validRecording } from "./audio";
-import { beginDebit, chargeVoiceQuestion, lastInterview, requireDebit, reverseDebit } from "./credits";
+import { beginDebit as beginLocalDebit } from "./credits";
+import { chargeVoiceQuestion, lastInterview, requireDebit, reverseDebit } from "./credit-store";
+import { voiceTransaction } from "./pg-credits";
+import { seal, unseal } from "./private-state";
+import { cloudEnabled, transaction, type Db } from "./postgres";
 import { withSpend } from "./meter";
 
 export class RoleError extends Error {
@@ -25,6 +29,8 @@ type Session = {
   owner: string;
   charge?: Charge;
   expires: number;
+  ended?: boolean;
+  voiced?: number;
   state: RoleState;
   marks: Mark[];
   pending?: { answer: string; turn: number; result: Promise<RoleState> };
@@ -54,38 +60,41 @@ function prune() {
 }
 
 // Sessions belong to one sign-in and one lesson. Never store the cookie,
-// the microphone recording or generated reactions on disk.
+// microphone recording or synthesized audio on disk.
 function owner(cookie: string) {
   return createHash("sha256").update(cookie).digest("hex");
 }
 
-function scenario(path: CallPath, charge?: Charge) {
+async function scenario(path: CallPath, charge?: Charge) {
   if (!path.interview) return { interview: false, path, scene: roleScene(path) } as const;
   if (!charge) throw new RoleError(403, "Interviews require a live call.");
   const track = path.skill + ":" + path.interview;
-  return { interview: true, path, scene: interviewCase(path, track, lastInterview(charge.userId, track)) } as const;
+  return { interview: true, path, scene: interviewCase(path, track, await lastInterview(charge.userId, track)) } as const;
 }
 
-export function startRole(cookie: string, path: CallPath, charge?: Charge): RoleState {
-  prune();
-  const context = scenario(path, charge);
+export async function startRole(cookie: string, path: CallPath, charge?: Charge, accountId = charge?.userId ?? null): Promise<RoleState> {
+  const persistent = cloudEnabled();
+  if (!persistent) prune();
+  const context = await scenario(path, charge);
   const { scene } = context;
-  if (charge) {
-    if (!configured()) throw new RoleError(503, "Live practice unavailable.");
+  if (charge && !configured()) throw new RoleError(503, "Live practice unavailable.");
+  if (charge && !persistent) {
     // Retry a lost Start response without creating another hold or another call.
     for (const session of sessions.values()) {
       if (session.charge?.userId === charge.userId && session.charge.requestId === charge.requestId) {
         return findRole(cookie, path, session.state.id).state;
       }
     }
-    beginDebit(charge.userId, charge.requestId, context.interview ? "interview" : "voice");
+    // Keep the SQLite debit and insertion into the in-process map synchronous.
+    // A second Start must not see a hold before the new session is available.
+    beginLocalDebit(charge.userId, charge.requestId, context.interview ? "interview" : "voice");
   }
-  if (sessions.size >= 64) {
+  if (!persistent && sessions.size >= 64) {
     // Keep the finite free demo pool from evicting live calls.
     const oldest = [...sessions.values()].find((s) => !s.charge || s.state.report);
     if (oldest) sessions.delete(oldest.state.id);
     else {
-      if (charge) reverseDebit(charge.userId, charge.requestId);
+      if (charge) await reverseDebit(charge.userId, charge.requestId);
       throw new RoleError(429, "Please try again later.");
     }
   }
@@ -98,11 +107,13 @@ export function startRole(cookie: string, path: CallPath, charge?: Charge): Role
     turns: [{ prompt: scene.stages[0].prompt }],
     samples: context.interview ? [] : examples(context.scene, []),
   };
-  sessions.set(state.id, {
+  const session: Session = {
     ...context, owner: owner(cookie), state, charge, marks: [],
     expires: Date.now() + lifetime,
     privateAudio: new Map(),
-  });
+  };
+  if (persistent) return createPersistentRole(session, charge?.userId ?? accountId);
+  sessions.set(state.id, session);
   return state;
 }
 
@@ -117,29 +128,177 @@ export function findRole(cookie: string, path: CallPath, id: string) {
   return s;
 }
 
+// Persist only short-lived, authenticated text state. Never serialize a recording,
+// synthesized audio, raw cookies, a pending promise or an in-memory provider client.
+// Regular scenes contain regexes, so re-create them from the signed-in path.
+type SavedRole = {
+  owner: string;
+  path: CallPath;
+  state: RoleState;
+  marks: Mark[];
+  charge?: Charge;
+  interview?: Interview;
+  lastRecording?: { digest: string; transcript: string };
+  voiced?: number;
+};
+
+type StoredRole = {
+  id: string; turn: number; account_id: string | null; request_id: string | null;
+  state: { sealed: string }; busy: boolean;
+};
+
+function expired(): never {
+  throw new RoleError(410, "This conversation has expired. Start a new one.");
+}
+
+async function snapshot(s: Session) {
+  const value: SavedRole = {
+    owner: s.owner, path: s.path, state: s.state, marks: s.marks, charge: s.charge,
+    interview: s.interview ? s.scene : undefined, voiced: s.voiced,
+    lastRecording: s.lastRecording && {
+      digest: s.lastRecording.digest, transcript: await s.lastRecording.result,
+    },
+  };
+  return JSON.stringify({ sealed: seal(value) });
+}
+
+function restore(row: StoredRole, digest: string, path: CallPath): Session {
+  const saved = unseal<SavedRole>(row.state.sealed);
+  if (saved.owner !== digest || saved.state.id !== row.id || saved.marks.length !== row.turn ||
+      saved.path.skill !== path.skill || saved.path.language !== path.language ||
+      saved.path.lesson !== path.lesson || saved.path.interview !== path.interview ||
+      (saved.charge && (saved.charge.userId !== row.account_id || saved.charge.requestId !== row.request_id))) {
+    expired();
+  }
+  const { owner, state, marks, charge, voiced, lastRecording } = saved;
+  const data = {
+    owner, state, marks, charge, voiced, expires: Date.now() + lifetime, privateAudio: new Map(),
+    lastRecording: lastRecording && {
+      digest: lastRecording.digest, result: Promise.resolve(lastRecording.transcript),
+    },
+  };
+  if (!path.interview) return { ...data, interview: false, path, scene: roleScene(path) };
+  if (!saved.interview) expired();
+  return { ...data, interview: true, path, scene: saved.interview };
+}
+
+async function createPersistentRole(s: Session, accountId: string | null) {
+  const { path, charge } = s;
+  const insert = async (db: Db) => {
+    // Bounded lazy cleanup. Expired sessions cannot be read even before cleanup.
+    await db.query(`delete from roleplay_sessions where id in (
+      select id from roleplay_sessions where expires_at<=clock_timestamp()
+      order by expires_at limit 64 for update skip locked)`);
+    await db.query(`insert into roleplay_sessions(
+      id,owner_digest,account_id,request_id,skill,locale,lesson,interview_track,state
+    ) values ($1,$2,$3,$4,$5,$6,$7,$8,$9::jsonb)`, [
+      s.state.id, s.owner, accountId, charge?.requestId ?? null, path.skill, path.language,
+      path.lesson ?? null, path.interview ?? null, await snapshot(s),
+    ]);
+    return s.state;
+  };
+  if (!charge) return transaction(insert);
+  return voiceTransaction(charge.userId, charge.requestId, async (db, debit) => {
+    const { rows: [previous] } = await db.query<StoredRole>(`
+      select id,turn,account_id,request_id,state from roleplay_sessions
+      where account_id=$1 and request_id=$2 and expires_at>clock_timestamp()`,
+      [charge.userId, charge.requestId]);
+    if (previous) return restore(previous, s.owner, path).state;
+    await debit.begin(s.interview ? "interview" : "voice");
+    return insert(db);
+  });
+}
+
+// A short lease serializes turns across serverless workers.
+// Never hold a PostgreSQL connection while awaiting a provider call. A stale
+// worker cannot overwrite a new response or debit the next question.
+async function claimRole(digest: string, path: CallPath, id: string, accountId: string | null, ticket: string) {
+  for (const delay of [0, 125, 250, 500, 1000, 2000, 3000, 4000, 5000]) {
+    if (delay) await new Promise(resolve => setTimeout(resolve, delay));
+    const role = await transaction(async db => {
+      const { rows: [row] } = await db.query<StoredRole>(`
+        select id,account_id,request_id,turn,state,lease_until>clock_timestamp() as busy
+        from roleplay_sessions where id=$1 and owner_digest=$2
+          and account_id is not distinct from $3::text and expires_at>clock_timestamp()
+        for update`, [id, digest, accountId]);
+      if (!row) expired();
+      const loaded = restore(row, digest, path);
+      if (row.busy) return;
+      await db.query(`update roleplay_sessions set lease_until=clock_timestamp()+interval '45 seconds',
+        state=state||jsonb_build_object('ticket',$2::text) where id=$1`, [id, ticket]);
+      return loaded;
+    });
+    if (role) return role;
+  }
+  throw new RoleError(409, "This turn is still being processed.");
+}
+
+export async function withRole<T>(
+  cookie: string, path: CallPath, id: string, accountId: string | null, run: (s: Session) => Promise<T>,
+): Promise<T> {
+  if (!cloudEnabled()) return run(findRole(cookie, path, id));
+  const ticket = randomUUID();
+  const s = await claimRole(owner(cookie), path, id, accountId, ticket);
+  const { charge } = s;
+  const previous = s.marks.length;
+  try {
+    const result = await run(s);
+    const body = s.ended ? undefined : await snapshot(s);
+    const save = async (db: Db) => {
+      const where = `where id=$1 and state->>'ticket'=$2 and turn=$3
+        and expires_at>clock_timestamp() and lease_until>clock_timestamp()`;
+      const args = [id, ticket, previous];
+      const updated = s.ended
+        ? await db.query("delete from roleplay_sessions " + where, args)
+        : await db.query(`update roleplay_sessions set state=$4::jsonb,turn=$5,
+          expires_at=clock_timestamp()+interval '20 minutes',lease_until=null ${where}`,
+          [...args, body, s.marks.length]);
+      if (updated.rowCount !== 1) expired();
+    };
+    if (charge && (s.ended || s.marks.length > previous)) {
+      await voiceTransaction(charge.userId, charge.requestId, async (db, debit) => {
+        await save(db);
+        if (s.ended || !s.state.live) await debit.reverse();
+        else await debit.charge(s.marks.length, s.interview
+          ? { track: s.scene.track, score: s.state.report?.score } : undefined);
+      });
+    } else await transaction(save);
+    return result;
+  } catch (error) {
+    // Release only our own lease; a worker crash instead times out naturally.
+    await transaction(db => db.query(`update roleplay_sessions set lease_until=null,state=state-'ticket'
+      where id=$1 and state->>'ticket'=$2`, [id, ticket])).catch(() => {});
+    throw error;
+  }
+}
+
 // Charges are server-owned. Guided starts never receive a charge, even when a
 // provider key is installed. Provider usage is metered independently of replies.
-function spend<T>(s: Session, task: () => Promise<T>) {
+async function spend<T>(s: Session, task: () => Promise<T>) {
   if (!s.charge || !s.state.live || s.state.report || !configured())
     throw new RoleError(409, "Start a live call first.");
   const { userId, requestId } = s.charge;
   const feature = s.interview ? "interview" : "voice";
-  requireDebit(userId, requestId, feature);
+  await requireDebit(userId, requestId, feature);
   return withSpend({ userId, requestId, feature }, task);
 }
 
-function closeCharge(s: Session) {
+async function closeCharge(s: Session) {
   if (!s.charge) return;
-  reverseDebit(s.charge.userId, s.charge.requestId);
+  if (!cloudEnabled()) await reverseDebit(s.charge.userId, s.charge.requestId);
   s.charge = undefined;
 }
 
 export async function endRole(s: Session) {
+  if (cloudEnabled()) {
+    s.ended = true;
+    return;
+  }
   sessions.delete(s.state.id);
   // A disconnect may race a submitted answer. Let the server record a
   // successful evaluation before releasing only the unspent capacity.
   if (s.pending?.turn === s.marks.length) await s.pending.result.catch(() => {});
-  closeCharge(s);
+  await closeCharge(s);
 }
 
 async function advance(s: Session, answer: string, sample: boolean) {
@@ -183,11 +342,11 @@ async function advance(s: Session, answer: string, sample: boolean) {
     samples: done || s.interview ? [] : examples(s.scene, updated),
   };
   if (live && s.charge) {
-    chargeVoiceQuestion(s.charge.userId, s.charge.requestId, updated.length,
+    if (!cloudEnabled()) await chargeVoiceQuestion(s.charge.userId, s.charge.requestId, updated.length,
       s.interview ? { track: s.scene.track, score: report?.score } : undefined);
     if (done) s.charge = undefined;
-  } else closeCharge(s);
-  if (!sessions.has(state.id)) throw new RoleError(410, "This call has ended.");
+  } else await closeCharge(s);
+  if (!cloudEnabled() && !sessions.has(state.id)) throw new RoleError(410, "This call has ended.");
   s.marks = updated;
   s.state = result;
   s.lastRecording = undefined;
@@ -195,6 +354,8 @@ async function advance(s: Session, answer: string, sample: boolean) {
 }
 
 export function reply(s: Session, turn: number, text: string, sample = false) {
+  if (turn === s.marks.length - 1 && s.state.turns[turn]?.answer === text)
+    return Promise.resolve(s.state);
   const last = s.pending;
   if (last && last.turn === turn && last.answer === text) return last.result;
   if (turn !== s.marks.length || s.state.report || last?.turn === turn)
@@ -243,9 +404,11 @@ export async function hearRole(s: Session, turn: number) {
   }
   const audio = spend(s, async () => {
     if (authored) return fixedPromptAudio(settings, true);
+    if (s.voiced === turn) throw new RoleError(409, "This reply was already played.");
     reserve();
     const bytes = await voicePodcastTurn(settings);
     validateTurn(bytes);
+    s.voiced = turn;
     return bytes;
   }).catch((error) => {
     s.privateAudio.delete(turn);

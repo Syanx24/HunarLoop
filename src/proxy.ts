@@ -10,7 +10,7 @@ export function proxy(request: NextRequest) {
     });
   }
 
-  const hosted = process.env.HUNARLOOP_ORIGIN !== undefined;
+  const hosted = process.env.HUNARLOOP_ORIGIN !== undefined || process.env.VERCEL === "1";
   const dev = process.env.NODE_ENV === "development" && !hosted;
   const nonce = randomBytes(18).toString("base64");
   const policy = [

@@ -1,9 +1,11 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { NextRequest } from "next/server";
-import { guard, headers, readForm, readJson } from "@/server/local-request";
+import { guardRequest, headers, readForm, readJson } from "@/server/local-request";
 import { creditUser } from "@/server/credit-user";
-import { beginDebit, requireDebit, finishDebit, reverseDebit, CreditError } from "@/server/credits";
+import { beginDebit, requireDebit, finishDebit, reverseDebit, CreditError } from "@/server/credit-store";
+import { cloudEnabled } from "@/server/postgres";
+import { cancelEvaluation, runEvaluation, type EvaluationPayload as Payload, type EvaluationStep as Step } from "@/server/pg-evaluation";
 import { withSpend } from "@/server/meter";
 import { spokenLanguages } from "@/lib/profile";
 import { fixedPromptAudio } from "@/server/podcast";
@@ -33,8 +35,6 @@ const action = z.discriminatedUnion("kind", [
     .strict(),
 ]);
 
-type Payload = { status: number; data: object | Uint8Array };
-type Step = "prompt" | "transcribe" | "answer" | "reply";
 type Attempt = {
   language: Language;
   expires: number;
@@ -44,15 +44,14 @@ type Attempt = {
   results: Map<Step, { fingerprint: string; pending: Promise<Payload> }>;
 };
 
-// One signed-in attempt uses a single UUID from Start through feedback. Only
-// short-lived, per-account retries live here. Wallet and provider limits are durable.
+// Single-process SQLite mode only. Hosted calls use evaluation_attempts.
 const attempts = new Map<string, Attempt>();
 const calls: number[] = [];
 const error = (message: string, status: number) =>
   Response.json({ error: message }, { status, headers });
 
-export function GET(req: NextRequest) {
-  return guard(req, "evaluation") ?? Response.json({ live: configured() }, { headers });
+export async function GET(req: NextRequest) {
+  return await guardRequest(req, "evaluation") ?? Response.json({ live: configured() }, { headers });
 }
 
 function failure(e: unknown): Payload {
@@ -87,16 +86,16 @@ function failure(e: unknown): Payload {
 }
 
 export async function POST(req: NextRequest) {
-  const denied = guard(req, "evaluation");
+  const denied = await guardRequest(req, "evaluation");
   if (denied) return denied;
   let userId: string | null;
   try {
-    userId = creditUser(req);
+    userId = await creditUser(req);
   } catch {
     return error("Account unavailable.", 503);
   }
   if (!userId) return error("Sign in to use AI practice.", 401);
-  const key = req.headers.get("idempotency-key");
+  const key = req.headers.get("idempotency-key")?.toLowerCase();
   if (!key || !z.uuid().safeParse(key).success || req.headers.get("x-loopcredit-action") !== "evaluation")
     return error("Start an evaluation first.", 400);
 
@@ -115,7 +114,9 @@ export async function POST(req: NextRequest) {
   const attemptId = userId + ":" + key;
   let step: Step;
   let lang: Language;
-  let perform: (attempt: Attempt) => Promise<Payload>;
+  const cloud = cloudEnabled();
+  let speechId: string | undefined;
+  let perform: (reply?: string) => Promise<Payload>;
   const context = { userId, requestId: key, feature: "evaluation" as const };
   let fingerprint: string;
   try {
@@ -151,8 +152,11 @@ export async function POST(req: NextRequest) {
       if (input.kind === "cancel") {
         // Cancel may race an in-flight transcript or prompt. Release the
         // learner hold immediately, leaving any provider spend booked.
-        if (current?.state === "held") {
-          reverseDebit(userId, key);
+        if (cloud) {
+          try { await cancelEvaluation(userId, key); }
+          catch { return error("Practice unavailable.", 503); }
+        } else if (current?.state === "held") {
+          await reverseDebit(userId, key);
           current.state = "closed";
           current.results.clear();
         }
@@ -160,15 +164,9 @@ export async function POST(req: NextRequest) {
       }
       if (input.kind === "answer") {
         step = "answer";
-        perform = async (attempt) => {
-          const result = await assess(input.text, lang);
-          const speechId = randomUUID();
-          finishDebit(context.userId, key);
-          attempt.state = "finished";
-          attempt.expires = Date.now() + 300_000;
-          attempt.response = { speechId, text: result.reply };
-          return { status: 200, data: { ...result, speechId } };
-        };
+        perform = async () => ({
+          status: 200, data: { ...await assess(input.text, lang), speechId: randomUUID() },
+        });
       } else if (input.speechId === "prompt") {
         step = "prompt";
         const turn = {
@@ -191,13 +189,25 @@ export async function POST(req: NextRequest) {
       } else {
         step = "reply";
         const reply = current?.response;
-        if (!reply || current.language !== lang || reply.speechId !== input.speechId)
+        speechId = input.speechId;
+        if (!cloud && (!reply || current.language !== lang || reply.speechId !== speechId))
           return error("This audio has expired.", 404);
-        perform = async () => ({ status: 200, data: await synthesize(reply.text, lang) });
+        perform = async (text) => {
+          if (!text) throw new Error("This audio has expired.");
+          return { status: 200, data: await synthesize(text, lang) };
+        };
       }
     }
   } catch {
     return error("Check your language, recording or reply.", 422);
+  }
+
+  if (cloud) {
+    const payload = await runEvaluation(
+      { ...context, language: lang, step, fingerprint, speechId, configured: configured() },
+      reply => withSpend(context, () => perform(reply)),
+    ).catch(failure);
+    return respond(step, payload);
   }
 
   // Re-read after asynchronous parsing/cache lookup so concurrent duplicate
@@ -222,20 +232,27 @@ export async function POST(req: NextRequest) {
     const run = async (): Promise<Payload> => {
       try {
         if (attempt.state === "ready") {
-          beginDebit(context.userId, key, "evaluation");
+          await beginDebit(context.userId, key, "evaluation");
           attempt.state = "held";
         } else if (attempt.state === "held") {
-          requireDebit(context.userId, key, "evaluation");
+          await requireDebit(context.userId, key, "evaluation");
         }
-        const result = await withSpend(context, () => perform(attempt));
+        const result = await withSpend(context, () => perform(attempt.response?.text));
         if (attempts.get(attemptId)?.state === "closed")
           return { status: 409, data: { error: "Evaluation cancelled." } };
+        if (step === "answer") {
+          const response = result.data as { speechId: string; reply: string };
+          await finishDebit(context.userId, key);
+          attempt.state = "finished";
+          attempt.expires = Date.now() + 300_000;
+          attempt.response = { speechId: response.speechId, text: response.reply };
+        }
         return result;
       } catch (cause) {
         // Audio failure after completed feedback never invalidates the result.
         if (attempt.state === "held") {
           attempt.state = "closed";
-          reverseDebit(context.userId, key);
+          await reverseDebit(context.userId, key);
         }
         return failure(cause);
       } finally {
@@ -245,7 +262,10 @@ export async function POST(req: NextRequest) {
     entry = { fingerprint, pending: run().catch(failure) };
     attempt.results.set(step, entry);
   }
-  const { status, data } = await entry.pending;
+  return respond(step, await entry.pending);
+}
+
+function respond(step: Step, { status, data }: Payload) {
   const audioType = step === "prompt" ? "audio/wav" : "audio/mpeg";
   if (data instanceof Uint8Array)
     return new Response(new Uint8Array(data), {

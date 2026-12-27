@@ -78,7 +78,7 @@ it("allows testing all four paths without skipping earned progress or trusting r
     expect(owner.id).not.toBe(learner.id);
     // Profile reads must stay scoped to the signed-in account on every path.
     for (const [self, other] of [[owner, learner], [learner, owner]]) {
-      const response = readAccount(new NextRequest(origin + "/api/account?accountId=" + other.id, {
+      const response = await readAccount(new NextRequest(origin + "/api/account?accountId=" + other.id, {
         headers: { host, cookie: cookieName + "=" + self.token },
       }));
       expect(response.headers.get("cache-control")).toContain("no-store");

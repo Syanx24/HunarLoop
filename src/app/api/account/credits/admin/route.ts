@@ -1,10 +1,10 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { creditUser, isCreditAdmin } from "@/server/credit-user";
-import { registeredAccounts, setAccountBlocked } from "@/server/local-accounts";
+import { registeredAccounts, setAccountBlocked } from "@/server/account-store";
 import type { AdminReport } from "@/lib/credits";
-import { guard, headers, readJson } from "@/server/local-request";
-import { configureCredits, CreditError, creditReport, provisionJudge, reviewTopUp } from "@/server/credits";
+import { guardRequest, headers, readJson } from "@/server/local-request";
+import { configureCredits, CreditError, creditReport, provisionJudge, reviewTopUp } from "@/server/credit-store";
 import { configured } from "@/server/sarvam";
 
 export const runtime = "nodejs";
@@ -21,10 +21,10 @@ function error(status: number) {
 }
 
 async function dashboard(request: NextRequest) {
-  const denied = guard(request, "credits");
+  const denied = await guardRequest(request, "credits");
   if (denied) return denied;
   try {
-    const userId = creditUser(request);
+    const userId = await creditUser(request);
     if (!userId || !isCreditAdmin(userId)) return error(403);
     if (request.method === "POST") {
       const length = Number(request.headers.get("content-length"));
@@ -35,20 +35,20 @@ async function dashboard(request: NextRequest) {
       const command = body.data;
       if (command.action === "configure") {
         if (command.enabled && command.dailyLimit <= 0) return error(422);
-        configureCredits(command.enabled, command.dailyLimit);
+        await configureCredits(command.enabled, command.dailyLimit);
       } else if (command.action === "block" || command.action === "unblock") {
         if (command.id === userId) return error(403);
-        if (!setAccountBlocked(command.id, command.action === "block")) return error(404);
+        if (!(await setAccountBlocked(command.id, command.action === "block"))) return error(404);
       } else {
-        const target = registeredAccounts().find(account => account.id === command.id);
+        const target = (await registeredAccounts()).find(account => account.id === command.id);
         if (!target) return error(404);
         if (target.blocked && command.action !== "decline") return error(409);
-        if (command.action === "judge") provisionJudge(command.id);
-        else if ("requestId" in command) reviewTopUp(command.id, command.requestId, command.action, userId);
+        if (command.action === "judge") await provisionJudge(command.id);
+        else if ("requestId" in command) await reviewTopUp(command.id, command.requestId, command.action, userId);
       }
     }
-    const accounts = registeredAccounts().map(account => ({ ...account, admin: account.id === userId }));
-    const report: AdminReport = { ...creditReport(accounts.map(account => account.id)), accounts };
+    const accounts = (await registeredAccounts()).map(account => ({ ...account, admin: account.id === userId }));
+    const report: AdminReport = { ...(await creditReport(accounts.map(account => account.id))), accounts };
     return Response.json({ report, configured: configured() }, { headers });
   } catch (e) {
     return error(e instanceof CreditError ? e.status : 503);

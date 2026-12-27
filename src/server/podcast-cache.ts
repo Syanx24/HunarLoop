@@ -10,6 +10,12 @@ import type { PodcastTurn } from "./sarvam";
 
 type Episode = ReturnType<typeof assembleEpisode>;
 
+export class PodcastLimit extends Error {}
+
+export function lineId(turn: PodcastTurn) {
+  return createHash("sha256").update(JSON.stringify(turn)).digest("hex");
+}
+
 // The ordered script and voice settings identify the recording across all
 // accounts and practice tracks. Bump the version if the mixing rules change.
 export function episodeId(turns: PodcastTurn[]) {

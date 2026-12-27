@@ -1,14 +1,15 @@
 import "server-only";
-import { createHash, randomUUID } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { access, constants, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
-import type { Skill, SpokenLanguage } from "@/lib/profile";
 import { dialogueFor } from "@/lib/podcast-dialogue";
 import { dataDirectory } from "./data-directory";
 import { assembleEpisode, validateTurn } from "./podcast-audio";
 import {
   episodeId,
+  lineId,
+  PodcastLimit,
   openCache,
   savedEpisode,
   saveEpisode,
@@ -16,35 +17,21 @@ import {
 } from "./podcast-cache";
 import { configured, voicePodcastTurn, type PodcastTurn } from "./sarvam";
 import { voices } from "./voices";
-export { dialogueFor, voices };
+import { cloudEnabled } from "./postgres";
+import { missingCloudTurns, cloudPrompt, cloudPodcast } from "./pg-podcast";
+export { dialogueFor, voices, PodcastLimit };
 
-export function podcastTurns(
-  skill: Skill,
-  lesson: number,
-  spoken: SpokenLanguage,
-): PodcastTurn[] {
-  const lines = dialogueFor(skill, lesson, spoken);
-  return lines.map((text, i) => ({
-    model: "bulbul:v4-flash",
-    text,
-    speaker: voices[spoken][i % 2],
-    language_code: (spoken === "hinglish" ? "hi" : spoken) + "-IN",
-    speech_sample_rate: 24000,
-    output_audio_codec: "wav",
-    // A curious, slightly quicker question and a more measured explanation.
-    pace: [1.01, 0.97, 1.03, 0.96][i],
-    temperature: i % 2 === 0 ? 0.65 : 0.54,
-  }));
-}
+export { podcastTurns } from "./podcast-turns";
 
 function fileFor(turn: PodcastTurn) {
-  const id = createHash("sha256").update(JSON.stringify(turn)).digest("hex");
+  const id = lineId(turn);
   return join(dataDirectory(), "podcasts", id + ".wav");
 }
 
 // A saved mix or all four valid clips can be replayed without a provider.
 // An unreadable cache must never turn into permission to buy new speech.
 export async function missingPodcastTurns(turns: PodcastTurn[]) {
+  if (cloudEnabled()) return missingCloudTurns(turns);
   const episode = savedEpisode(episodeId(turns));
   if (episode && episode !== "unavailable") return [];
   try {
@@ -73,7 +60,6 @@ export async function isCached(turns: PodcastTurn[]) {
   return (await missingPodcastTurns(turns))?.length === 0;
 }
 
-export class PodcastLimit extends Error {}
 const inFlight = new Map<string, Promise<ReturnType<typeof assembleEpisode>>>();
 const calls: number[] = [];
 
@@ -135,6 +121,7 @@ async function getTurn(turn: PodcastTurn, db: DatabaseSync | null) {
 // Only server-authored practice questions belong in this shared cache.
 // Learner speech and replies derived from a transcript stay out of it.
 export async function fixedPromptAudio(turn: PodcastTurn, allowGeneration: boolean) {
+  if (cloudEnabled()) return cloudPrompt(turn, allowGeneration);
   const saved = await readTurn(fileFor(turn));
   if (saved) return saved;
   if (!allowGeneration || !configured()) throw new Error("No cached prompt.");
@@ -190,6 +177,7 @@ async function buildEpisode(
 }
 
 export async function renderPodcast(turns: PodcastTurn[], allowGeneration = true) {
+  if (cloudEnabled()) return cloudPodcast(turns, allowGeneration);
   const id = episodeId(turns);
   const key = join(dataDirectory(), id);
   const pending = inFlight.get(key);

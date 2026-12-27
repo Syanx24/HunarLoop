@@ -4,11 +4,11 @@ import { minimumCredits } from "@/lib/credits";
 import { answerLength, directCalls, type CallPath } from "@/lib/roleplay";
 import { z } from "zod";
 import { canOpenLesson, interviewUnlocked, spokenLanguages } from "@/lib/profile";
-import { currentProfile } from "@/server/local-accounts";
-import { cookieName, guard, headers, readForm, readJson, secureCookie } from "@/server/local-request";
-import { CreditError } from "./credits";
+import { currentProfile } from "@/server/account-store";
+import { cookieName, guardRequest, headers, readForm, readJson, secureCookie } from "@/server/local-request";
+import { CreditError } from "./credit-store";
 import { creditUser } from "./credit-user";
-import { endRole, findRole, hearLearner, hearRole, reply, RoleError, startRole } from "@/server/roleplay";
+import { endRole, withRole, hearLearner, hearRole, reply, RoleError, startRole } from "@/server/roleplay";
 import { PodcastLimit } from "@/server/podcast";
 
 const base = {
@@ -38,11 +38,11 @@ function failure(status: number, error: string) {
 }
 
 export async function handleRoleplay(req: NextRequest, mode: "course" | "direct") {
-  const denied = guard(req, "voice");
+  const denied = await guardRequest(req, "voice");
   if (denied) return denied;
   try {
     const cookie = req.cookies.get(cookieName)?.value;
-    const user = mode === "course" && cookie ? currentProfile(cookie) : undefined;
+    const user = mode === "course" && cookie ? await currentProfile(cookie) : undefined;
     if (mode === "course" && !user) return failure(401, "Sign in to practise.");
     const type = req.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
     const multipart = type === "multipart/form-data";
@@ -88,7 +88,7 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
         return failure(400, "Check your lesson.");
       path = { skill, language, lesson };
     }
-    const accountId = cookie ? creditUser(req) : null;
+    const accountId = user?.accountId ?? (cookie ? await creditUser(req) : null);
     let owner: string;
     if (mode === "direct") {
       // Only these two previews are public. A live call always belongs to
@@ -106,7 +106,7 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
         owner = "guest:" + skill + ":" + token;
         if (data.kind === "start") {
           if (data.live) return failure(401, "Sign in for live practice.");
-          const response = NextResponse.json(startRole(owner, path), { headers });
+          const response = NextResponse.json(await startRole(owner, path), { headers });
           response.cookies.set(name, token, {
             httpOnly: true, secure: secureCookie(req), sameSite: "strict", path: "/api/practice/roleplay",
           });
@@ -121,30 +121,31 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
       owner = cookie;
     }
     if (data.kind === "start") {
-      if (!data.live) return Response.json(startRole(owner, path), { headers });
+      if (!data.live) return Response.json(await startRole(owner, path, undefined, accountId), { headers });
       if (!accountId) return failure(401, "Sign in for live practice.");
       if (!data.requestId) return failure(400, "Missing call reference.");
-      return Response.json(startRole(owner, path, { userId: accountId, requestId: data.requestId }), { headers });
+      return Response.json(await startRole(owner, path, { userId: accountId, requestId: data.requestId }), { headers });
     }
-    const session = findRole(owner, path, data.id);
-    if (data.kind === "end") {
-      await endRole(session);
-      return Response.json({ ended: true }, { headers });
-    }
-    if (data.kind === "transcribe") {
-      const text = await hearLearner(session, data.audio);
-      return Response.json({ text }, { headers });
-    }
-    if (data.kind === "voice") {
-      const audio = await hearRole(session, data.turn);
-      return new Response(new Uint8Array(audio), {
-        headers: { ...headers, "Content-Type": "audio/wav" },
-      });
-    }
-    if (!accountId && !session.state.samples.includes(data.text) && !data.sample)
-      return failure(403, "Select a sample or sign in.");
-    const state = await reply(session, data.turn, data.text, data.sample);
-    return Response.json(state, { headers });
+    return await withRole(owner, path, data.id, accountId, async session => {
+      if (data.kind === "end") {
+        await endRole(session);
+        return Response.json({ ended: true }, { headers });
+      }
+      if (data.kind === "transcribe") {
+        const text = await hearLearner(session, data.audio);
+        return Response.json({ text }, { headers });
+      }
+      if (data.kind === "voice") {
+        const audio = await hearRole(session, data.turn);
+        return new Response(new Uint8Array(audio), {
+          headers: { ...headers, "Content-Type": "audio/wav" },
+        });
+      }
+      if (!accountId && !session.state.samples.includes(data.text) && !data.sample)
+        return failure(403, "Select a sample or sign in.");
+      const state = await reply(session, data.turn, data.text, data.sample);
+      return Response.json(state, { headers });
+    });
   } catch (err) {
     if (err instanceof RoleError) return failure(err.status, err.message);
     if (err instanceof CreditError) return failure(err.status, err.code);

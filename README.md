@@ -6,7 +6,13 @@ HunarLoop helps learners across India practise a skill in short, interactive ste
 
 [Learning paths](#learning-paths) · [Run locally](#run-locally) · [LoopCredits](#loopcredits) · [Administration](#administration) · [Privacy and hosting](#privacy-and-hosting)
 
-> **Local development build.** The server listens on loopback and [API requests](src/server/local-request.ts) must come from the local app. Public hosting requires a production configuration and separate checks.
+> Local development uses SQLite by default. For serverless hosting, see [Vercel and Supabase](#vercel-and-supabase).
+
+## Try the live demo
+
+[Open HunarLoop](https://hunarloop-seven.vercel.app) and choose **Sign up**. Use an email address you control and a unique password. During the hackathon, signup opens the roadmap immediately. No inbox confirmation or payment is required.
+
+Choose a skill, complete the first activity, then try the quiz and podcast. To try the conversation flow right away, sign in and open [English Communication](https://hunarloop-seven.vercel.app/practice/communication) or [Bengali Sales](https://hunarloop-seven.vercel.app/practice/sales). Guided responses are free. For live practice, choose **Start call**, allow microphone access and answer three times. Compare your feedback after a retry. Use fictional examples.
 
 ## Learning paths
 
@@ -55,7 +61,7 @@ npm ci
 npm run dev
 ```
 
-Open [HunarLoop](http://127.0.0.1:3000). Use a test email and a unique password. Local accounts have no email verification or password recovery. Built-in exercises, guided examples, transcripts and bundled recordings work without an API key.
+Open [HunarLoop](http://127.0.0.1:3000). Select the SQLite backend for an isolated offline run. Use a test email and a unique password. Local SQLite accounts have no email verification or password recovery. Built-in exercises, guided examples, transcripts and bundled recordings work without an API key.
 
 For direct practice, open the [refund callback](http://127.0.0.1:3000/practice), [English Communication](http://127.0.0.1:3000/practice/communication) or [Bengali Sales](http://127.0.0.1:3000/practice/sales). Guests can use guided examples. Live evaluation requires a signed-in account, sufficient credits and an enabled server budget.
 
@@ -94,15 +100,48 @@ The dashboard tracks credit history, cache savings and estimated daily and month
 
 ## Privacy and hosting
 
-HunarLoop uses Next.js, React, TypeScript and local SQLite databases. Data defaults to `%LOCALAPPDATA%\HunarLoop` on Windows or `~/.local/share/HunarLoop` elsewhere. Set `HUNARLOOP_DATA_DIR` to choose a private, persistent directory outside the repository and public web root.
+HunarLoop uses Next.js, React and TypeScript. In local SQLite mode, data defaults to `%LOCALAPPDATA%\HunarLoop` on Windows or `~/.local/share/HunarLoop` elsewhere. Set `HUNARLOOP_DATA_DIR` to choose a private, persistent directory outside the repository and public web root.
 
 - Protect accounts, session digests, progress, credits, support reports and backups. Keep the databases together when restoring. Preserve the `podcasts` directory to reuse generated audio.
-- Live features send speech and answer text to Sarvam for processing. Use fictional examples. The app does not save microphone recordings to disk. Short-lived call state is held in server memory.
+- Live features send speech and answer text to Sarvam for processing. Use fictional examples. The app does not save microphone recordings to disk. Local SQLite mode keeps short-lived call state in server memory.
 - Keep local environment files, databases, logs, recordings and private exports out of Git. Files under `public/` are accessible to visitors.
 
-### Hosting boundary
+### Vercel and Supabase
 
-The default npm scripts bind to loopback. Keep development private. The hosted configuration supports **pre-approved accounts only**. This repository does not include email verification, password recovery or an open public registration service. Keep signup closed on an internet-facing instance. These settings do not provision hosting.
+The Next.js server on Vercel always uses Supabase Auth and Postgres. Missing configuration disables the affected APIs. It never switches to temporary SQLite. A local process uses SQLite unless `HUNARLOOP_DATABASE_URL` is present or `HUNARLOOP_BACKEND=supabase` is selected. Use `HUNARLOOP_BACKEND=sqlite` to keep an offline development profile on your computer. Keep test data and production credentials separate.
+
+1. Use a dedicated Supabase project with email and password authentication. On a **new empty project** apply the three [migrations](supabase/migrations) in filename order once. The private schema has row-level security and no browser grants. Existing installations with the first 24 tables need only the third migration. Local accounts and their passwords, progress, reports and balances stay on the original machine.
+2. Set the production HTTPS URL as Supabase Auth’s **Site URL**. For the hackathon demo, **Allow new users to sign up** is on and **Confirm email** is off. The submitted email can be unverified. Never use an email address to grant admin rights. This mode can allow duplicate credit claims through throwaway accounts. For a longer public launch, configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), enable confirmation and verify existing accounts separately.
+3. Add the settings below to the Vercel project’s **Production** environment and redeploy. Keep all private values in server-only settings. Never upload an environment file or a local database. Vercel supplies the deployment host and primary production domain automatically. Do not set the manual reverse-proxy variables on Vercel.
+
+| Production setting | Purpose |
+| --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase project URL and publishable key. |
+| `HUNARLOOP_DATABASE_URL` | Matching Supabase transaction pooler URI, port 6543, with the password URL-encoded. The server validates the certificate and hostname. |
+| `HUNARLOOP_STATE_KEY` | One new random 32-byte key encoded as 64 hex characters, shared by all replicas. Store securely. Changing it invalidates active practice state. |
+| `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Authenticated storage for shared lesson audio when using Cloudinary. |
+| `HUNARLOOP_MEDIA_BACKEND` | Use `postgres` for the private 128 MiB demo cache of lesson clips, reusable opening prompts and MP3s. Leave unset to write to Cloudinary with an upload-capable key. Existing assets remain readable by storage location. |
+| `SARVAM_API_KEY` | Optional for metered services. Keep the admin switch paused during setup. |
+| `HUNARLOOP_ADMIN_ID` | After signing in, use the Account ID from the new profile. Redeploy to apply it. |
+| `HUNARLOOP_PODCAST_CACHE_READY` | Set to 1 for a fresh on-demand cache. If importing recordings, keep this unset or 0 until import verification succeeds. |
+
+Postgres holds profile and learning data, support tickets, rate limits, credits and budget reservations. Short-lived voice session and evaluation state is encrypted on the server. Personal microphone audio is excluded from the shared media cache. Keep the state key, database backups and the service credentials private. Use a different database for staging. Check signup, sign-in, profile edits, support, access controls, cached playback and budget limits after connecting the production settings.
+
+#### Optional import of existing recordings
+
+Use Node 24 on the machine with the original backup. Keep generation paused. First validate the podcast folder offline. The first command reads only the backup. The second command **writes** authenticated media to Cloudinary and cache references to Postgres, so run it only when ready to transfer these recordings. Use a private local configuration for the target project with `HUNARLOOP_BACKEND=supabase`. No Sarvam synthesis is required.
+
+```sh
+node --conditions=react-server scripts/backfill-podcasts.mjs "<backup>/podcasts"
+node --conditions=react-server --env-file=.env.local scripts/backfill-podcasts.mjs "<backup>/podcasts" --apply
+```
+
+After successful verification, set `HUNARLOOP_PODCAST_CACHE_READY=1` and redeploy. Keep the original backup until playback is confirmed.
+
+### Self-hosted SQLite only
+
+
+The default npm scripts bind to loopback. Keep development private. The legacy SQLite hosting configuration supports **pre-approved accounts only**. SQLite mode does not include email verification, password recovery or an open public registration service. Keep signup closed on an internet-facing instance. These settings do not provision hosting.
 
 1. Use one long-running Node.js 24 process with a private persistent volume. Pre-create a dedicated absolute `HUNARLOOP_DATA_DIR` outside the app directory and any web root. On Linux use the service account as owner, mode `0700` and a restrictive umask such as `0077`. On Windows restrict the folder ACL to the service account and authorized operators. Secure the backups, prevent public file access and test restores. Ephemeral hosts and multiple stateless replicas cannot reliably preserve SQLite, request limits or active calls.
 2. Before exposing any traffic, provision accounts privately on loopback with the intended database. Independently verify each person's identity and control of the account. Copy their opaque Account ID from My profile. Set `HUNARLOOP_VERIFIED_IDS` to a comma-separated list of these 32-character lowercase hexadecimal IDs. An absent or malformed list admits nobody. Include the admin's ID here and set `HUNARLOOP_ADMIN_ID` separately. Remove access by blocking the account or updating the list and restarting. Granting credits never grants access. An internet-facing self-service signup flow will need a verified identity provider and separate abuse controls.

@@ -1,6 +1,6 @@
 import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
-import { reserveSpend, settleSpend } from "./credits";
+import { reserveSpend, settleSpend } from "./credit-store";
 import type { CreditFeature } from "@/lib/credits";
 
 type Context = { userId: string; feature: CreditFeature; requestId?: string };
@@ -52,12 +52,12 @@ function quote(path: string, body: Payload) {
   throw new Error("Missing provider price.");
 }
 
-export function reserveRequest(path: string, payload: Payload) {
+export async function reserveRequest(path: string, payload: Payload) {
   const context = accounting.getStore();
   if (!context) throw new Error("Missing spend authorization.");
   const cost = quote(path, payload);
-  const id = reserveSpend(context, cost.maximum);
-  return (data: unknown) => {
+  const id = await reserveSpend(context, cost.maximum);
+  return async (data: unknown) => {
     // Failed/malformed replies may still have been billed. Keep their full reservation.
     let actual = cost.maximum;
     if (cost.input && data && typeof data === "object" && "usage" in data) {
@@ -69,6 +69,6 @@ export function reserveRequest(path: string, payload: Payload) {
         actual = input * cost.input + output * cost.output;
       }
     }
-    settleSpend(id, actual);
+    await settleSpend(id, actual);
   };
 }

@@ -4,8 +4,10 @@ import { NextResponse, type NextRequest } from "next/server";
 import { z } from "zod";
 import { activitiesPerLesson, activityCount, lessonCount, spokenLanguages } from "@/lib/profile";
 import { categories, issueCodes, statuses, supportTextLimit } from "@/lib/support";
-import { currentProfile } from "./local-accounts";
-import { cookieName, guard, headers, readJson, secureCookie } from "./local-request";
+import { currentProfile } from "./account-store";
+import { cloudEnabled } from "./postgres";
+import { processPgSupport } from "./pg-support";
+import { cookieName, guardRequest, headers, readJson, secureCookie } from "./local-request";
 import { guestLifetime, processSupport, SupportError } from "./support";
 
 const guestCookie = "hunarloop_support";
@@ -79,11 +81,12 @@ async function parse(request: NextRequest, inbox: boolean): Promise<SupportComma
 
 export async function handleSupport(request: NextRequest, inbox: boolean) {
   try {
-    const denied = guard(request, !inbox && request.nextUrl.searchParams.has("contact") ? "contact" : "support");
+    const denied = await guardRequest(request, !inbox && request.nextUrl.searchParams.has("contact") ? "contact" : "support");
     if (denied) return denied;
     const command = await parse(request, inbox);
-    const profile = currentProfile(request.cookies.get(cookieName)?.value);
-    const result = processSupport(command, inbox, profile, request.cookies.get(guestCookie)?.value);
+    const profile = await currentProfile(request.cookies.get(cookieName)?.value);
+    const process = cloudEnabled() ? processPgSupport : processSupport;
+    const result = await process(command, inbox, profile, request.cookies.get(guestCookie)?.value);
     const response = NextResponse.json(result.body, { headers });
     if (result.token) {
       response.cookies.set(guestCookie, result.token, {

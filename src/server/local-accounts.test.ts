@@ -75,7 +75,7 @@ afterEach(() => {
 
 describe("local accounts", () => {
   it("persists only the intended profile, rotates sessions and revokes logout", async () => {
-    expect(await get().json()).toEqual({ profile: null });
+    expect(await (await get()).json()).toEqual({ profile: null });
     const res = await post({
       ...signup,
       name: " Ria ",
@@ -90,7 +90,7 @@ describe("local accounts", () => {
     expect(setCookie).toMatch(/SameSite=strict/i);
     expect(setCookie).toMatch(/Path=\/api(?:;|$)/);
     const cookie = setCookie.split(";")[0];
-    expect(await get(cookie).json()).toEqual(signedUp);
+    expect(await (await get(cookie)).json()).toEqual(signedUp);
     const file = readFileSync(join(directory, "accounts.sqlite"));
     expect(file.includes(password)).toBe(false);
     expect(file.includes(cookie.split("=")[1])).toBe(false);
@@ -121,11 +121,11 @@ describe("local accounts", () => {
     expect(await fresh.json()).toEqual({ profile: edited });
     const next = fresh.headers.get("set-cookie")!.split(";")[0];
     expect(next).not.toBe(cookie);
-    expect(await get(cookie).json()).toEqual({ profile: null });
+    expect(await (await get(cookie)).json()).toEqual({ profile: null });
     const logout = await post({ action: "logout" }, next);
     expect(logout.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(await logout.json()).toEqual({ profile: null });
-    expect(await get(next).json()).toEqual({ profile: null });
+    expect(await (await get(next)).json()).toEqual({ profile: null });
   });
 
   it("persists profile edits for the signed-in learner without changing email or progress", async () => {
@@ -152,8 +152,8 @@ describe("local accounts", () => {
     const expected = { profile: { ...before, ...changes } };
     expect(saved.status).toBe(200);
     expect(await saved.json()).toEqual(expected);
-    expect(await get(cookie).json()).toEqual(expected);
-    expect(await get(otherCookie).json()).toEqual({
+    expect(await (await get(cookie)).json()).toEqual(expected);
+    expect(await (await get(otherCookie)).json()).toEqual({
       profile: { ...profile, email: otherEmail },
     });
     await post({ action: "logout" }, cookie);
@@ -183,7 +183,7 @@ describe("local accounts", () => {
     ]) {
       expect((await post({ ...edit, ...invalid }, cookie)).status).toBe(422);
     }
-    expect(await get(cookie).json()).toEqual({ profile });
+    expect(await (await get(cookie)).json()).toEqual({ profile });
   });
 
   it("uses distinct salts and rejects expired sessions", async () => {
@@ -203,7 +203,7 @@ describe("local accounts", () => {
       db.close();
     }
     vi.mocked(Date.now).mockReturnValue(clock + (sessionSeconds + 1) * 1000);
-    expect(await get(cookie).json()).toEqual({ profile: null });
+    expect(await (await get(cookie)).json()).toEqual({ profile: null });
     expect(
       (await post({ action: "update", skill: "sales" }, cookie)).status,
     ).toBe(401);
@@ -293,7 +293,7 @@ describe("local accounts", () => {
       expect((await post(finish, cookie)).status).toBe(409);
       await record("theory", lesson, lesson, true);
       await record("theory", lesson, lesson, true);
-      expect((await get(cookie).json()).profile.readyForPractice).toBe(true);
+      expect((await (await get(cookie)).json()).profile.readyForPractice).toBe(true);
       if (lesson > 0) {
         await record("theory", lesson - 1, lesson, true);
         await record("complete", lesson - 1, lesson, true);
@@ -397,7 +397,7 @@ describe("local accounts", () => {
       insert.run("a@example.test", "en", "javascript");
       insert.run("b@example.test", "hinglish", "sheets");
       insert.run("c@example.test", "hinglish", "sales");
-      expect(await get(cookie).json()).toEqual({ profile });
+      expect(await (await get(cookie)).json()).toEqual({ profile });
       const prefs = db.prepare(
         "SELECT skill, language FROM accounts ORDER BY email",
       );
@@ -437,7 +437,7 @@ describe("local accounts", () => {
       insert.run(profile.email, "dsa", "java", 2);
       insert.run(profile.email, "communication", "en", 3);
 
-      expect(await get(cookie).json()).toEqual({
+      expect(await (await get(cookie)).json()).toEqual({
         profile: { ...profile, completed: 3 },
       });
       const columns = db.prepare("PRAGMA table_info(accounts)").all();

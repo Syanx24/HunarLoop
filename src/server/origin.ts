@@ -19,9 +19,17 @@ function publicOrigin() {
 export function trustedHost(request: NextRequest): boolean {
   const h = request.headers;
   const host = h.get("host");
-  if (!host || h.has("forwarded") ||
+  if (!host || (process.env.VERCEL !== "1" && h.has("forwarded")) ||
       (h.has("x-forwarded-host") && h.get("x-forwarded-host") !== host)) return false;
   const configured = publicOrigin();
+  if (process.env.VERCEL === "1") {
+    const client = h.get("x-vercel-forwarded-for");
+    const allowed = configured ? [configured.host] :
+      [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL];
+    return configured !== null && allowed.includes(host) && h.get("x-forwarded-proto")==="https" &&
+      !!client && !client.includes("%") && !!isIP(client) &&
+      !h.has("x-hunarloop-client") && !h.has("x-hunarloop-proxy");
+  }
   if (configured === undefined) {
     if (process.env.HUNARLOOP_PROXY_SECRET !== undefined || process.env.HUNARLOOP_VERIFIED_IDS !== undefined ||
         h.has("x-hunarloop-proxy") || h.has("x-hunarloop-client")) return false;
@@ -45,10 +53,10 @@ export function sameOrigin(request: NextRequest) {
   const read = request.method === "GET";
   if (site && site !== "same-origin" && !(read && site === "none")) return false;
   const expected = process.env.HUNARLOOP_ORIGIN ??
-    request.nextUrl.protocol + "//" + request.headers.get("host");
+    (process.env.VERCEL === "1" ? "https:" : request.nextUrl.protocol) + "//" + request.headers.get("host");
   return (read && origin === null) || origin === expected;
 }
 
 export function secureCookie(request: NextRequest) {
-  return process.env.HUNARLOOP_ORIGIN !== undefined || request.nextUrl.protocol === "https:";
+  return process.env.VERCEL === "1" || process.env.HUNARLOOP_ORIGIN !== undefined || request.nextUrl.protocol === "https:";
 }

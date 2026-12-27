@@ -73,7 +73,7 @@ it("provides six complete three-turn conversations per path, no paid calls for s
       if (skill === "communication" && language !== "en") continue;
       for (let lesson = 0; lesson < 6; lesson++) {
         const path = { skill, language, lesson };
-        let state = startRole("A", path);
+        let state = await startRole("A", path);
         const s = findRole("A", path, state.id);
         expect(state.live).toBe(false);
         expect(state.partner).toBe([2, 3].includes(lesson) ? "Sayan" : "Parthi");
@@ -106,7 +106,7 @@ it("provides six complete three-turn conversations per path, no paid calls for s
 
 it("reacts to actual questions, supports reversed discovery and flags an inaccurate sale", async () => {
   const path = { ...base, language: "en" } as const;
-  let state = startRole("A", path);
+  let state = await startRole("A", path);
   const s = findRole("A", path, state.id);
   state = await reply(s, 0, "What is your budget for a plan?");
   expect(state.turns[1].prompt).toContain("250");
@@ -141,7 +141,7 @@ it("protects unlocked lessons, sessions, turn order and fixed prompt content", a
 it("includes prior turns in the model request and discards invented evidence", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const path = { ...base, skill: "communication", language: "en" } as const;
-  const initial = startRole("A", path, charge());
+  const initial = await startRole("A", path, charge());
   const session = findRole("A", path, initial.id);
   const answer = "I'm a student applying for the support role.";
   provider.mockImplementation(async (_url, init) => {
@@ -172,7 +172,7 @@ it("includes prior turns in the model request and discards invented evidence", a
 it("keeps the learner's project facts separate from examples and coaches on the last turn", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const path = { skill: "communication", language: "en", lesson: 1 } as const;
-  const initial = startRole("A", path, charge());
+  const initial = await startRole("A", path, charge());
   const session = findRole("A", path, initial.id);
   const responses = [
     "We built a booking app because students kept losing study rooms.",
@@ -215,7 +215,7 @@ it("keeps the learner's project facts separate from examples and coaches on the 
 it("answers a Bengali discovery question directly, even when the model misreads a paraphrase", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const path = { ...base, lesson: 1 };
-  const session = findRole("A", path, startRole("A", path, charge()).id);
+  const session = findRole("A", path, (await startRole("A", path, charge())).id);
   provider.mockImplementation(async (_, init) => {
     const input = JSON.parse(JSON.parse(String(init?.body)).messages[1].content);
     const content = JSON.stringify({

@@ -4,6 +4,8 @@ import { afterEach, expect, it, vi } from "vitest";
 import { guard, readForm, readJson, secureCookie } from "./local-request";
 import { sameOrigin, trustedHost } from "./origin";
 
+vi.mock("server-only", () => ({}));
+
 const host = "learn.example.test";
 const origin = "https://" + host;
 const key = randomBytes(32).toString("hex");

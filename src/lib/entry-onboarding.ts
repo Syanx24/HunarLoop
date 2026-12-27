@@ -38,6 +38,7 @@ type Copy = {
   blocked: string;
   rate: string;
   duplicate: string;
+  confirm: string;
   retry: string;
 };
 
@@ -67,7 +68,7 @@ export const onboardingText = {
     ready: "Your lessons and practice are ready in this language.",
     chooseSkill: "Choose a skill",
     step: "Step",
-    account: ["Account", "Create your account", "Save your learning preferences on this computer."],
+    account: ["Account", "Create your account", "Save your preferences in your account."],
     about: ["About you", "What do you do?", "Pick the option that fits you best."],
     goal: ["Your goal", "What brings you here?", "Choose your main reason for learning."],
     skill: ["First skill", "What do you want to learn?", "Choose a skill to start your learning path."],
@@ -80,6 +81,7 @@ export const onboardingText = {
     blocked: "This account is blocked. Contact the administrator.",
     rate: "Too many attempts. Please try again in a minute.",
     duplicate: "This email already has a local account. Sign in instead.",
+    confirm: "Confirm your email, then log in.",
     retry: "We couldn’t reach your account. Please try again.",
   },
   hinglish: {
@@ -107,7 +109,7 @@ export const onboardingText = {
     ready: "Is language mein lessons aur practice taiyaar hain.",
     chooseSkill: "Skill chunein",
     step: "Step",
-    account: ["Account", "Apna account banayein", "Aapki choices is computer par save hongi."],
+    account: ["Account", "Apna account banayein", "Aapki choices aapke account mein save hongi."],
     about: ["Aapke baare mein", "Aap kya karte hain?", "Sahi option chunein."],
     goal: ["Goal", "Aapka goal kya hai?", "Seekhne ka main reason chunein."],
     skill: ["Pehli skill", "Kya seekhna hai?", "Shuruaat ke liye ek skill chunein."],
@@ -120,6 +122,7 @@ export const onboardingText = {
     blocked: "Yeh account block hai. Admin se baat karein.",
     rate: "Ek minute baad try karein.",
     duplicate: "Is email par account hai. Log in karein.",
+    confirm: "Email confirm karein, phir log in karein.",
     retry: "Account nahi khula. Phir try karein.",
   },
   hi: {
@@ -147,7 +150,7 @@ export const onboardingText = {
     ready: "इस भाषा में पाठ और अभ्यास तैयार हैं।",
     chooseSkill: "हुनर चुनें",
     step: "चरण",
-    account: ["खाता", "अपना खाता बनाएँ", "आपकी पसंद इसी कंप्यूटर पर सेव होगी।"],
+    account: ["खाता", "अपना खाता बनाएँ", "आपकी पसंद आपके खाते में सेव होगी।"],
     about: ["परिचय", "आप क्या करते हैं?", "अपने लिए सही विकल्प चुनें।"],
     goal: ["लक्ष्य", "आप यहाँ क्यों आए हैं?", "सीखने का मुख्य कारण चुनें।"],
     skill: ["पहला हुनर", "क्या सीखना चाहते हैं?", "शुरू करने के लिए एक हुनर चुनें।"],
@@ -160,6 +163,7 @@ export const onboardingText = {
     blocked: "यह खाता ब्लॉक है। एडमिन से संपर्क करें।",
     rate: "एक मिनट बाद फिर कोशिश करें।",
     duplicate: "इस ईमेल से खाता है। लॉग इन करें।",
+    confirm: "ईमेल की पुष्टि करें, फिर लॉग इन करें।",
     retry: "खाता नहीं खुला। फिर कोशिश करें।",
   },
   bn: {
@@ -187,7 +191,7 @@ export const onboardingText = {
     ready: "এই ভাষায় পাঠ ও অনুশীলন তৈরি আছে।",
     chooseSkill: "দক্ষতা বাছুন",
     step: "ধাপ",
-    account: ["অ্যাকাউন্ট", "অ্যাকাউন্ট খুলুন", "আপনার পছন্দ এই কম্পিউটারে রাখা হবে।"],
+    account: ["অ্যাকাউন্ট", "অ্যাকাউন্ট খুলুন", "আপনার পছন্দ আপনার অ্যাকাউন্টে সেভ হবে।"],
     about: ["পরিচয়", "আপনি কী করেন?", "যা মেলে তা বাছুন।"],
     goal: ["লক্ষ্য", "কেন শিখতে চান?", "মূল কারণটি বাছুন।"],
     skill: ["প্রথম দক্ষতা", "কী শিখতে চান?", "শুরু করতে একটি দক্ষতা বাছুন।"],
@@ -200,6 +204,7 @@ export const onboardingText = {
     blocked: "এই অ্যাকাউন্টটি ব্লক করা হয়েছে। অ্যাডমিনের সঙ্গে যোগাযোগ করুন।",
     rate: "এক মিনিট পরে চেষ্টা করুন।",
     duplicate: "এই ইমেলে অ্যাকাউন্ট আছে। লগ ইন করুন।",
+    confirm: "ইমেল যাচাই করে লগ ইন করুন।",
     retry: "অ্যাকাউন্ট খোলা যায়নি। আবার চেষ্টা করুন।",
   },
   mr: {
@@ -227,7 +232,7 @@ export const onboardingText = {
     ready: "या भाषेत धडे आणि सराव तयार आहेत.",
     chooseSkill: "कौशल्य निवडा",
     step: "टप्पा",
-    account: ["खाते", "तुमचे खाते उघडा", "तुमची निवड या संगणकावर जतन होईल."],
+    account: ["खाते", "तुमचे खाते उघडा", "तुमची निवड खात्यात जतन होईल."],
     about: ["परिचय", "तुम्ही काय करता?", "योग्य पर्याय निवडा."],
     goal: ["ध्येय", "कशासाठी शिकायचं आहे?", "मुख्य कारण निवडा."],
     skill: ["पहिले कौशल्य", "काय शिकायचं आहे?", "सुरुवातीसाठी कौशल्य निवडा."],
@@ -240,6 +245,7 @@ export const onboardingText = {
     blocked: "हे खाते ब्लॉक केले आहे. अ‍ॅडमिनशी संपर्क साधा.",
     rate: "एका मिनिटानंतर प्रयत्न करा.",
     duplicate: "या ईमेलवर खाते आहे. लॉग इन करा.",
+    confirm: "ईमेलची पुष्टी करा, मग लॉग इन करा.",
     retry: "खाते उघडले नाही. पुन्हा प्रयत्न करा.",
   },
   te: {
@@ -267,7 +273,7 @@ export const onboardingText = {
     ready: "ఈ భాషలో పాఠాలు, సాధన సిద్ధంగా ఉన్నాయి.",
     chooseSkill: "నైపుణ్యం ఎంచుకోండి",
     step: "దశ",
-    account: ["ఖాతా", "మీ ఖాతా తెరవండి", "మీ ఎంపికలు ఈ కంప్యూటర్‌లో ఉంటాయి."],
+    account: ["ఖాతా", "మీ ఖాతా తెరవండి", "మీ ఎంపికలు మీ ఖాతాలో ఉంటాయి."],
     about: ["పరిచయం", "మీరేం చేస్తారు?", "మీకు సరిపోయేది ఎంచుకోండి."],
     goal: ["లక్ష్యం", "ఎందుకు నేర్చుకోవాలి?", "ముఖ్య కారణం ఎంచుకోండి."],
     skill: ["తొలి నైపుణ్యం", "ఏం నేర్చుకోవాలనుకుంటున్నారు?", "మొదట ఓ నైపుణ్యం ఎంచుకోండి."],
@@ -280,6 +286,7 @@ export const onboardingText = {
     blocked: "ఈ ఖాతాను బ్లాక్ చేశారు. అడ్మిన్‌ను సంప్రదించండి.",
     rate: "ఒక నిమిషం తర్వాత ప్రయత్నించండి.",
     duplicate: "ఈ ఈమెయిల్‌కు ఖాతా ఉంది. లాగిన్ అవ్వండి.",
+    confirm: "ఈమెయిల్‌ను నిర్ధారించి లాగిన్ అవ్వండి.",
     retry: "ఖాతా తెరవలేదు. మళ్లీ ప్రయత్నించండి.",
   },
   ta: {
@@ -307,7 +314,7 @@ export const onboardingText = {
     ready: "இந்த மொழியில் பாடங்களும் பயிற்சியும் தயார்.",
     chooseSkill: "திறனைத் தேர்ந்தெடுக்கவும்",
     step: "படி",
-    account: ["கணக்கு", "கணக்கை உருவாக்குங்கள்", "விருப்பங்கள் இந்தக் கணினியில் சேமிக்கப்படும்."],
+    account: ["கணக்கு", "கணக்கை உருவாக்குங்கள்", "உங்கள் விருப்பங்கள் கணக்கில் சேமிக்கப்படும்."],
     about: ["அறிமுகம்", "என்ன செய்கிறீர்கள்?", "உங்களுக்குப் பொருந்துவதைத் தேர்வு செய்யுங்கள்."],
     goal: ["இலக்கு", "ஏன் கற்க விரும்புகிறீர்கள்?", "முக்கிய காரணத்தைத் தேர்வு செய்யுங்கள்."],
     skill: ["முதல் திறன்", "என்ன கற்க விரும்புகிறீர்கள்?", "தொடங்க ஒரு திறனைத் தேர்வு செய்யுங்கள்."],
@@ -320,6 +327,7 @@ export const onboardingText = {
     blocked: "இந்தக் கணக்கு தடுக்கப்பட்டுள்ளது. நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
     rate: "ஒரு நிமிடம் கழித்து முயலுங்கள்.",
     duplicate: "இந்த மின்னஞ்சலில் கணக்கு உள்ளது. உள்நுழையுங்கள்.",
+    confirm: "மின்னஞ்சலை உறுதிப்படுத்திய பிறகு உள்நுழையுங்கள்.",
     retry: "கணக்கு திறக்கவில்லை. மீண்டும் முயலுங்கள்.",
   },
   gu: {
@@ -347,7 +355,7 @@ export const onboardingText = {
     ready: "આ ભાષામાં પાઠ અને અભ્યાસ તૈયાર છે.",
     chooseSkill: "કૌશલ્ય પસંદ કરો",
     step: "પગલું",
-    account: ["ખાતું", "તમારું ખાતું બનાવો", "તમારી પસંદગી આ કમ્પ્યુટરમાં સચવાશે."],
+    account: ["ખાતું", "તમારું ખાતું બનાવો", "તમારી પસંદગી તમારા ખાતામાં સચવાશે."],
     about: ["પરિચય", "તમે શું કરો છો?", "યોગ્ય વિકલ્પ પસંદ કરો."],
     goal: ["ધ્યેય", "શા માટે શીખવું છે?", "મુખ્ય કારણ પસંદ કરો."],
     skill: ["પ્રથમ કૌશલ્ય", "શું શીખવું છે?", "શરૂઆત માટે કૌશલ્ય પસંદ કરો."],
@@ -360,6 +368,7 @@ export const onboardingText = {
     blocked: "આ ખાતું બ્લૉક કરેલું છે. એડમિનનો સંપર્ક કરો.",
     rate: "એક મિનિટ પછી પ્રયત્ન કરો.",
     duplicate: "આ ઈમેલ પર ખાતું છે. લૉગ ઇન કરો.",
+    confirm: "ઈમેલની પુષ્ટિ કરીને લૉગ ઇન કરો.",
     retry: "ખાતું ખૂલ્યું નહીં. ફરી પ્રયત્ન કરો.",
   },
   kn: {
@@ -387,7 +396,7 @@ export const onboardingText = {
     ready: "ಈ ಭಾಷೆಯಲ್ಲಿ ಪಾಠಗಳು ಮತ್ತು ಅಭ್ಯಾಸ ಸಿದ್ಧವಿವೆ.",
     chooseSkill: "ಕೌಶಲ ಆರಿಸಿ",
     step: "ಹಂತ",
-    account: ["ಖಾತೆ", "ನಿಮ್ಮ ಖಾತೆ ತೆರೆಯಿರಿ", "ನಿಮ್ಮ ಆಯ್ಕೆಗಳು ಈ ಕಂಪ್ಯೂಟರಿನಲ್ಲಿ ಉಳಿಯುತ್ತವೆ."],
+    account: ["ಖಾತೆ", "ನಿಮ್ಮ ಖಾತೆ ತೆರೆಯಿರಿ", "ನಿಮ್ಮ ಆಯ್ಕೆಗಳು ನಿಮ್ಮ ಖಾತೆಯಲ್ಲಿ ಉಳಿಯುತ್ತವೆ."],
     about: ["ಪರಿಚಯ", "ನೀವೇನು ಮಾಡುತ್ತೀರಿ?", "ಹೊಂದುವ ಆಯ್ಕೆ ಆರಿಸಿ."],
     goal: ["ಗುರಿ", "ಏಕೆ ಕಲಿಯಬೇಕು?", "ಮುಖ್ಯ ಕಾರಣ ಆರಿಸಿ."],
     skill: ["ಮೊದಲ ಕೌಶಲ", "ಏನು ಕಲಿಯಲು ಬಯಸುತ್ತೀರಿ?", "ಮೊದಲಿಗೆ ಕೌಶಲ ಆರಿಸಿ."],
@@ -400,6 +409,7 @@ export const onboardingText = {
     blocked: "ಈ ಖಾತೆಯನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನಿರ್ವಾಹಕರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
     rate: "ಒಂದು ನಿಮಿಷದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
     duplicate: "ಈ ಇಮೇಲ್‌ಗೆ ಖಾತೆ ಇದೆ. ಲಾಗಿನ್ ಮಾಡಿ.",
+    confirm: "ಇಮೇಲ್ ದೃಢೀಕರಿಸಿ, ನಂತರ ಲಾಗಿನ್ ಮಾಡಿ.",
     retry: "ಖಾತೆ ತೆರೆಯಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
   },
   ml: {
@@ -427,7 +437,7 @@ export const onboardingText = {
     ready: "ഈ ഭാഷയിൽ പാഠങ്ങളും പരിശീലനവും തയ്യാറാണ്.",
     chooseSkill: "കഴിവ് തിരഞ്ഞെടുക്കുക",
     step: "ഘട്ടം",
-    account: ["അക്കൗണ്ട്", "അക്കൗണ്ട് തുടങ്ങുക", "നിങ്ങളുടെ തിരഞ്ഞെടുപ്പുകൾ ഈ കമ്പ്യൂട്ടറിൽ സൂക്ഷിക്കും."],
+    account: ["അക്കൗണ്ട്", "അക്കൗണ്ട് തുടങ്ങുക", "നിങ്ങളുടെ തിരഞ്ഞെടുപ്പുകൾ അക്കൗണ്ടിൽ സൂക്ഷിക്കും."],
     about: ["പരിചയം", "എന്താണ് ചെയ്യുന്നത്?", "യോജിച്ച മറുപടി തിരഞ്ഞെടുക്കുക."],
     goal: ["ലക്ഷ്യം", "എന്തിനാണ് പഠിക്കുന്നത്?", "പ്രധാന കാരണം തിരഞ്ഞെടുക്കുക."],
     skill: ["ആദ്യ കഴിവ്", "എന്താണ് പഠിക്കേണ്ടത്?", "തുടങ്ങാൻ ഒരു കഴിവ് തിരഞ്ഞെടുക്കുക."],
@@ -440,15 +450,16 @@ export const onboardingText = {
     blocked: "ഈ അക്കൗണ്ട് ബ്ലോക്ക് ചെയ്തിരിക്കുന്നു. അഡ്മിനുമായി ബന്ധപ്പെടുക.",
     rate: "ഒരു മിനിറ്റ് കഴിഞ്ഞ് ശ്രമിക്കുക.",
     duplicate: "ഈ ഇമെയിലിൽ അക്കൗണ്ടുണ്ട്. ലോഗിൻ ചെയ്യുക.",
+    confirm: "ഇമെയിൽ സ്ഥിരീകരിച്ച ശേഷം ലോഗിൻ ചെയ്യുക.",
     retry: "അക്കൗണ്ട് തുറന്നില്ല. വീണ്ടും ശ്രമിക്കുക.",
   },
 } satisfies Record<SpokenLanguage, Copy>;
 
-export type AccountIssue = "needName" | "invalid" | "incorrect" | "blocked" | "rate" | "duplicate" | "retry";
+export type AccountIssue = "needName" | "invalid" | "incorrect" | "blocked" | "rate" | "duplicate" | "confirm" | "retry";
 
 export function accountIssue(reason: unknown): AccountIssue {
   if (reason instanceof Error) {
-    for (const key of ["invalid", "incorrect", "blocked", "rate", "duplicate"] as const) {
+    for (const key of ["invalid", "incorrect", "blocked", "rate", "duplicate", "confirm"] as const) {
       if (reason.message === onboardingText.en[key]) return key;
     }
   }

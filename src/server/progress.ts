@@ -49,6 +49,10 @@ export function withJourney(db: DatabaseSync, profile: Profile): Profile {
     expected--;
     streak++;
   }
+  return journeyFromRows(profile, rows, streak);
+}
+
+export function journeyFromRows(profile: Profile, rows: Record<string, unknown>[], streak: number): Profile {
   if (!rows.length && !streak) return profile;
   const journey: Journey = {cursor: position(profile), review: [], scores: {}, xp: 0, streak};
   for (const row of rows) {

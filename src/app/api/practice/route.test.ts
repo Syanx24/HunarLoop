@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
-import { creditUser } from "@/server/credit-user";
 import { beginDebit, finishDebit, requireDebit, reverseDebit } from "@/server/credits";
 import { withSpend } from "@/server/meter";
 import { POST } from "./route";
@@ -11,7 +10,9 @@ import { spokenLanguages } from "@/lib/profile";
 import { question } from "@/lib/scenario";
 import { customerVoice } from "@/server/voices";
 
-vi.mock("@/server/credit-user", () => ({ creditUser: vi.fn(() => "learner-1") }));
+vi.mock("server-only", () => ({}));
+const creditUser = vi.hoisted(() => vi.fn<() => string | null>(() => "learner-1"));
+vi.mock("@/server/credit-user", () => ({ creditUser }));
 vi.mock("@/server/credits", () => ({
   CreditError: class extends Error {},
   beginDebit: vi.fn(),
@@ -80,7 +81,7 @@ function wav(samples: number) {
 describe("callback credit boundaries", () => {
   it("keeps guest and unconsented requests out of paid paths", async () => {
     const action = { kind: "answer", language: "en", text: "test" };
-    vi.mocked(creditUser).mockReturnValueOnce(null);
+    creditUser.mockReturnValueOnce(null);
     expect((await send(action)).status).toBe(401);
     const noIntent = new NextRequest(origin + "/api/practice", {
       method: "POST",
@@ -192,7 +193,7 @@ describe("callback credit boundaries", () => {
     ).toBe(422);
     expect(synthesize).not.toHaveBeenCalled();
     const speech = { kind: "speech", speechId, language: "en" };
-    vi.mocked(creditUser).mockReturnValueOnce("stranger");
+    creditUser.mockReturnValueOnce("stranger");
     expect((await send(speech, key)).status).toBe(404);
     const audio = await send(speech, key);
     expect((await send(speech, key)).status).toBe(200);

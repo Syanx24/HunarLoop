@@ -10,7 +10,7 @@ import { isCreditAdmin } from "./admin-access";
 import { dataDirectory } from "./data-directory";
 import type { SupportCommand } from "./support-route";
 
-const pageSize = 20;
+export const pageSize = 20;
 export const guestLifetime = 30 * 24 * 60 * 60 * 1000;
 
 export class SupportError extends Error {
@@ -19,8 +19,9 @@ export class SupportError extends Error {
   }
 }
 
-type Command<K extends SupportCommand["action"]> = Extract<SupportCommand, { action: K }>;
+export type Command<K extends SupportCommand["action"]> = Extract<SupportCommand, { action: K }>;
 type Body = SupportPage | { ticket: SupportTicket } | { unread: number };
+export type SupportResult = { body: Body; token?: string };
 type TicketRow = Omit<SupportTicket, "reference" | "unread" | "replies" | "interview"> & {
   interview: number; lastReply: number; seen: number;
 };
@@ -64,21 +65,27 @@ function connect() {
   }
 }
 
-// A contact address is unverified. Only the browser's secret cookie owns a
-// guest conversation. The raw cookie and the derived owner never leave here.
-function guest(db: DatabaseSync, token: string | undefined, issue: boolean, now: number) {
-  const digest = (secret: string) => "guest:" + createHash("sha256").update(secret).digest("hex");
+// Contact addresses are unverified. The guest cookie is the only proof of ownership.
+export function guestOwner(token?: string) {
   if (token && /^[0-9a-f]{64}$/.test(token)) {
-    const owner = digest(token);
-    if (db.prepare("SELECT 1 FROM guest_sessions WHERE owner=? AND expires>?").get(owner, now))
-      return { owner };
+    return "guest:" + createHash("sha256").update(token).digest("hex");
   }
+}
+
+export function newGuest() {
+  const token = randomBytes(32).toString("hex");
+  return { token, owner: guestOwner(token)! };
+}
+
+function guest(db: DatabaseSync, token: string | undefined, issue: boolean, now: number) {
+  const owner = guestOwner(token);
+  if (owner && db.prepare("SELECT 1 FROM guest_sessions WHERE owner=? AND expires>?").get(owner, now))
+    return { owner, token: undefined };
   if (!issue) throw new SupportError(401);
-  const fresh = randomBytes(32).toString("hex");
-  const owner = digest(fresh);
+  const fresh = newGuest();
   db.prepare("DELETE FROM guest_sessions WHERE expires<=?").run(now);
-  db.prepare("INSERT INTO guest_sessions VALUES (?,?)").run(owner, now + guestLifetime);
-  return { owner, token: fresh };
+  db.prepare("INSERT INTO guest_sessions VALUES (?,?)").run(fresh.owner, now + guestLifetime);
+  return fresh;
 }
 
 const columns = `id,accountId,email,skill,language,locale,step,lesson,interview,errorCode,
@@ -120,13 +127,18 @@ function list(db: DatabaseSync, filter: Command<"list">, owner: string, inbox: b
   };
 }
 
-function create(db: DatabaseSync, owner: string, profile: Profile | null, input: Command<"create">, now: number) {
+export function ticketContext(profile: Profile | null, input: Command<"create">) {
   if ((profile && input.email !== undefined) ||
       (!profile && (input.step !== undefined || input.lesson !== undefined || input.interview)))
     throw new SupportError(422);
   const course = input.context === "direct" ? null : profile;
   const lesson = input.step === undefined ? input.lesson ?? null : Math.floor(input.step / activitiesPerLesson);
   const email = profile?.email ?? input.email ?? null;
+  return { course, lesson, email };
+}
+
+function create(db: DatabaseSync, owner: string, profile: Profile | null, input: Command<"create">, now: number) {
+  const { course, lesson, email } = ticketContext(profile, input);
   const prior = db.prepare("SELECT * FROM tickets WHERE owner=? AND request=?")
     .get(owner, input.requestId);
   if (prior) {
@@ -187,16 +199,22 @@ function read(db: DatabaseSync, owner: string, { id, through }: Command<"read">)
   if (!result.changes) throw new SupportError(404);
 }
 
-export function processSupport(
+export function supportAccess(
   command: SupportCommand, inbox: boolean, profile: Profile | null, guestToken?: string,
-): { body: Body; token?: string } {
+) {
   const id = profile?.accountId;
   if (inbox && (!id || !isCreditAdmin(id))) throw new SupportError(403);
   if (command.action !== "list" && inbox !== (command.action === "update")) throw new SupportError(403);
   const issue = !profile && command.action === "list" && !!command.contact;
   if (!id && (profile || (!issue && (!guestToken || command.action === "list"))))
     throw new SupportError(401);
+  return { id, issue };
+}
 
+export function processSupport(
+  command: SupportCommand, inbox: boolean, profile: Profile | null, guestToken?: string,
+): SupportResult {
+  const { id, issue } = supportAccess(command, inbox, profile, guestToken);
   const db = connect();
   try {
     db.exec(command.action === "list" && !issue ? "BEGIN" : "BEGIN IMMEDIATE");

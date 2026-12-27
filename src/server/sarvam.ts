@@ -8,12 +8,13 @@ import { localNames } from "@/lib/skill-locales";
 import { customerVoice } from "./voices";
 import { reserveRequest } from "./meter";
 import { hosted } from "./data-directory";
+import { cloudEnabled } from "./postgres";
 import { verifiedForSpend } from "./local-accounts";
 
 type Verdict = "accurate" | "promise" | "unclear";
 
 export function configured(): boolean {
-  return Boolean(process.env.SARVAM_API_KEY?.trim()) && (!hosted() || verifiedForSpend());
+  return Boolean(process.env.SARVAM_API_KEY?.trim()) && (cloudEnabled() || !hosted() || verifiedForSpend());
 }
 
 // Only static endpoints are used. Provider bodies may contain the learner's
@@ -29,10 +30,10 @@ export async function request<T>(
   const headers = new Headers({ "api-subscription-key": key });
   const body = payload instanceof FormData ? payload : JSON.stringify(payload);
   if (typeof body === "string") headers.set("Content-Type", "application/json");
-  const signal = AbortSignal.timeout(12_000);
   let response: Response;
   let data: unknown;
-  const settle = reserveRequest(path, payload);
+  const settle = await reserveRequest(path, payload);
+  const signal = AbortSignal.timeout(12_000);
   try {
     response = await fetch("https://api.sarvam.ai" + path, {
       method: "POST",
@@ -50,7 +51,7 @@ export async function request<T>(
         : "Could not read Sarvam response.",
     );
   } finally {
-    settle(data);
+    await settle(data);
   }
   if (!response.ok)
     throw new Error("Sarvam request failed (HTTP " + response.status + ").");

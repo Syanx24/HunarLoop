@@ -1,10 +1,21 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { canOpenLesson, lessonCount, spokenLanguages } from "@/lib/profile";
-import { currentProfile, creditAccounts } from "@/server/local-accounts";
-import { CreditError, recordSavings, spendBlockReason } from "@/server/credits";
+import { currentProfile } from "@/server/account-store";
+import { creditAccounts } from "@/server/local-accounts";
+import { cloudEnabled } from "@/server/postgres";
+import {
+  CreditError,
+  recordSavings,
+  spendBlockReason,
+} from "@/server/credit-store";
 import { speechCost, withSpend } from "@/server/meter";
-import { cookieName, guard, headers, readJson } from "@/server/local-request";
+import {
+  cookieName,
+  guardRequest,
+  headers,
+  readJson,
+} from "@/server/local-request";
 import {
   missingPodcastTurns,
   podcastTurns,
@@ -12,7 +23,7 @@ import {
   PodcastLimit,
 } from "@/server/podcast";
 import { configured } from "@/server/sarvam";
-import { podcastMp3 } from "@/server/podcast-mp3";
+import { cachedPodcastMp3, podcastMp3 } from "@/server/podcast-mp3";
 
 export const runtime = "nodejs";
 const input = z.strictObject({
@@ -31,12 +42,18 @@ function unavailable(reason?: string) {
 }
 
 async function podcast(request: NextRequest) {
-  const denied = guard(request, "podcast");
+  const denied = await guardRequest(request, "podcast");
   if (denied) return denied;
   const preview = request.method === "GET";
   try {
-    const profile = currentProfile(request.cookies.get(cookieName)?.value);
+    const profile = await currentProfile(
+      request.cookies.get(cookieName)?.value,
+    );
     if (!profile) return error(401, "Sign in to listen.");
+    const userId =
+      profile.accountId ??
+      (cloudEnabled() ? undefined : creditAccounts(profile.email)[0]);
+    if (!userId) return error(401, "Sign in to listen.");
     let raw: unknown;
     if (preview) {
       const params = Object.fromEntries(request.nextUrl.searchParams);
@@ -76,10 +93,16 @@ async function podcast(request: NextRequest) {
     const turns = podcastTurns(skill, lesson, spoken);
     const missing = await missingPodcastTurns(turns);
     const cached = missing?.length === 0;
-    const reason = cached ? undefined
-      : !missing ? "storage"
-      : !configured() ? "unconfigured"
-      : spendBlockReason(missing.reduce((sum, turn) => sum + speechCost(turn.text), 0), profile.accountId);
+    const reason = cached
+      ? undefined
+      : !missing
+        ? "storage"
+        : !configured()
+          ? "unconfigured"
+          : await spendBlockReason(
+              missing.reduce((sum, turn) => sum + speechCost(turn.text), 0),
+              userId,
+            );
     if (preview) {
       return Response.json(
         {
@@ -95,20 +118,35 @@ async function podcast(request: NextRequest) {
     if (!cached && !parsed.data.generate)
       return error(409, "Choose Start to generate this podcast.");
     if (reason) return unavailable(reason);
-    const { audio, cues, duration } = cached
-      ? await renderPodcast(turns, false)
-      : await withSpend({userId:creditAccounts(profile.email)[0], feature:"podcast"}, () => renderPodcast(turns));
+    const wantsMp3 = request.headers
+      .get("accept")
+      ?.split(",")
+      .some((type) => type.trim() === "audio/mpeg");
+    const compact = cached && wantsMp3 ? await cachedPodcastMp3(turns) : null;
+    const { audio, cues, duration } =
+      compact ??
+      (cached
+        ? await renderPodcast(turns, false)
+        : await withSpend({ userId, feature: "podcast" }, () =>
+            renderPodcast(turns),
+          ));
+    // Avoid exceeding the hosted function's buffered response limit on longer episodes.
+    const oversized = process.env.VERCEL === "1" && audio.length > 4_400_000;
+    const mp3 =
+      compact?.audio ??
+      (wantsMp3 || oversized
+        ? await podcastMp3(audio, turns).catch(() => null)
+        : null);
+    if (!mp3 && oversized) return unavailable("storage");
     if (cached) {
       try {
-        recordSavings(turns.reduce((sum, turn) => sum + speechCost(turn.text), 0));
+        await recordSavings(
+          turns.reduce((sum, turn) => sum + speechCost(turn.text), 0),
+        );
       } catch {
         // A metrics failure should never interrupt free cached listening.
       }
     }
-    // Encoding only runs on playback. A codec or disk error can still serve
-    // the same Bulbul recording as PCM without making another TTS request.
-    const wantsMp3 = request.headers.get("accept")?.split(",").some(type => type.trim() === "audio/mpeg");
-    const mp3 = wantsMp3 ? await podcastMp3(audio).catch(() => null) : null;
     return new Response(new Uint8Array(mp3 ?? audio), {
       headers: {
         ...headers,
@@ -127,7 +165,8 @@ async function podcast(request: NextRequest) {
       return error(429, "Voice limit reached. Please try again in a minute.");
     if (reason instanceof CreditError) {
       if (reason.code === "disabled") return unavailable("paused");
-      if (reason.code === "budget" || reason.code === "storage") return unavailable(reason.code);
+      if (reason.code === "budget" || reason.code === "storage")
+        return unavailable(reason.code);
     }
     return unavailable();
   }
