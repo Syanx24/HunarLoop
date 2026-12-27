@@ -71,8 +71,8 @@ export function Interactions() {
     }
     function click(event: MouseEvent) {
       if (!(event.target instanceof Element)) return;
-      const target = event.target.closest("button:enabled, a[href], summary");
-      if (!target || target.matches(".logo, .site-bar nav a, .round-back, .back-link") || event.button !== 0 || event.metaKey || event.ctrlKey)
+      const target = event.target.closest('button:enabled:not([aria-disabled="true"]), a[href], summary');
+      if (!target || target.matches(".logo, .site-bar nav a, .round-back, .back-link, [data-skill-guide]") || event.button !== 0 || event.metaKey || event.ctrlKey)
         return;
       burst(target, target.matches(".pill,.filled,.skill-card,.mic"));
     }

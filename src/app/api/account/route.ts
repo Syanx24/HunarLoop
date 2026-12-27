@@ -6,7 +6,7 @@ import {
   sessionSeconds,
 } from "@/server/local-accounts";
 
-import { cookieName, headers, local } from "@/server/local-request";
+import { cookieName, guard, headers, rateLimited, readJson, secureCookie } from "@/server/local-request";
 
 export const runtime = "nodejs";
 
@@ -21,7 +21,8 @@ function failure(reason: unknown) {
 }
 
 export function GET(request: NextRequest) {
-  if (!local(request)) return error("Local access only.", 403);
+  const denied = guard(request, "account");
+  if (denied) return denied;
   try {
     const profile = currentProfile(request.cookies.get(cookieName)?.value);
     return NextResponse.json({ profile }, { headers });
@@ -31,7 +32,8 @@ export function GET(request: NextRequest) {
 }
 
 export async function POST(request: NextRequest) {
-  if (!local(request)) return error("Local access only.", 403);
+  const denied = guard(request, "account");
+  if (denied) return denied;
   const type = request.headers
     .get("content-type")
     ?.split(";")[0]
@@ -42,7 +44,10 @@ export async function POST(request: NextRequest) {
   if (!Number.isSafeInteger(size) || size <= 0 || size > 4096)
     return error("Check the request size.", 413);
   try {
-    const body = await request.json().catch(() => null);
+    const body = await readJson(request, 4096).catch(() => null);
+    if (body && typeof body === "object" && "action" in body &&
+        (body.action === "login" || body.action === "signup") && rateLimited(request, "auth"))
+      return error("Too many attempts. Please try again in a minute.", 429);
     const { profile, token } = await changeAccount(
       body,
       request.cookies.get(cookieName)?.value,
@@ -51,14 +56,15 @@ export async function POST(request: NextRequest) {
     if (token !== undefined) {
       response.cookies.set(cookieName, token ?? "", {
         httpOnly: true,
-        secure: request.nextUrl.protocol === "https:",
+        secure: secureCookie(request),
         sameSite: "strict",
         path: "/api",
         maxAge: token ? sessionSeconds : 0,
       });
       // Retire cookies issued before the shared practice endpoints required login.
       if (request.cookies.has(cookieName)) {
-        response.headers.append("Set-Cookie", cookieName + "=; Path=/api/account; Max-Age=0; HttpOnly; SameSite=Strict");
+        response.headers.append("Set-Cookie", cookieName + "=; Path=/api/account; Max-Age=0; HttpOnly; SameSite=Strict" +
+          (secureCookie(request) ? "; Secure" : ""));
       }
     }
     return response;

@@ -71,7 +71,8 @@
   min-height: 44px;
   height: auto;
 }
-.start > button:disabled {
+.start > p[role="alert"] { color: var(--accent); font-weight: 600; }
+.start > button:disabled, .start > button[aria-disabled="true"] {
   opacity: 0.56;
   cursor: not-allowed;
 }

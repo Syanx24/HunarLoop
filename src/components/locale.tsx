@@ -8,6 +8,7 @@ import { nativeNames, htmlLanguage } from "@/lib/languages";
 
 type Display = {
   locale: SpokenLanguage;
+  supportLocale: SpokenLanguage;
   setLocale: (next: SpokenLanguage) => void;
   t: (phrase: Phrase) => string;
 };
@@ -29,7 +30,7 @@ export function LocaleProvider({
     select(next);
   }
   return (
-    <DisplayContext.Provider value={{locale, setLocale, t: (phrase) => translate(locale, phrase)}}>
+    <DisplayContext.Provider value={{locale, supportLocale: locale, setLocale, t: (phrase) => translate(locale, phrase)}}>
       {children}
     </DisplayContext.Provider>
   );
@@ -42,14 +43,18 @@ export function useLocale() {
 }
 
 // Keep the language of a practice session separate from the app preference.
-export function PathLocale({ locale, children }: { locale: SpokenLanguage; children: ReactNode }) {
+export function PathLocale({ locale, supportLocale = locale, children }: {
+  locale: SpokenLanguage;
+  supportLocale?: SpokenLanguage;
+  children: ReactNode;
+}) {
   const { locale: appLocale, setLocale } = useLocale();
   useLayoutEffect(() => {
     document.documentElement.lang = htmlLanguage(locale);
     return () => { document.documentElement.lang = htmlLanguage(appLocale); };
   }, [locale, appLocale]);
   return (
-    <DisplayContext.Provider value={{ locale, setLocale, t: (phrase) => translate(locale, phrase) }}>
+    <DisplayContext.Provider value={{ locale, supportLocale, setLocale, t: (phrase) => translate(locale, phrase) }}>
       {children}
     </DisplayContext.Provider>
   );

@@ -100,7 +100,7 @@ const evaluation = z.object({
   coaching: z.string().trim().optional(),
 }).strict();
 
-const modelLanguage = {
+export const modelLanguage = {
   en: "English", hinglish: "Hinglish (Hindi in Devanagari with English words)",
   hi: "Hindi", bn: "Bengali", ta: "Tamil", te: "Telugu", mr: "Marathi",
   gu: "Gujarati", kn: "Kannada", ml: "Malayalam",

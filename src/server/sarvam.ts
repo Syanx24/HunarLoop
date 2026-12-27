@@ -7,11 +7,13 @@ import { nativeNames } from "@/lib/languages";
 import { localNames } from "@/lib/skill-locales";
 import { customerVoice } from "./voices";
 import { reserveRequest } from "./meter";
+import { hosted } from "./data-directory";
+import { verifiedForSpend } from "./local-accounts";
 
 type Verdict = "accurate" | "promise" | "unclear";
 
 export function configured(): boolean {
-  return Boolean(process.env.SARVAM_API_KEY?.trim());
+  return Boolean(process.env.SARVAM_API_KEY?.trim()) && (!hosted() || verifiedForSpend());
 }
 
 // Only static endpoints are used. Provider bodies may contain the learner's

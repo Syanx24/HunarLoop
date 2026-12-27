@@ -3,7 +3,7 @@
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { createSpeechEndpoint } from "@/lib/speech-endpoint";
 import { CallInput, startCapture, type Capture } from "@/lib/capture";
-import type { RolePath, RoleState } from "@/lib/roleplay";
+import { callSeconds, type CallPath, type RoleState } from "@/lib/roleplay";
 import { refreshCredits } from "./use-credits";
 
 type Stage = "idle" | "opening" | "speaking" | "ready" | "permission" |
@@ -33,7 +33,9 @@ async function send(
   return response;
 }
 
-export function useRoleplay(path: RolePath, onReport: (score: number) => void, direct = false) {
+export function useRoleplay(
+  path: CallPath, onReport: (score: number) => void, direct: boolean, onInsufficient: () => void,
+) {
   const endpoint = direct ? "/api/practice/roleplay" : "/api/account/roleplay";
   const [call, setCall] = useState<RoleState>();
   const [stage, setStage] = useState<Stage>("idle");
@@ -198,8 +200,8 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
         : { ...path, kind: "reply", id: call.id, turn: call.turns.length - 1, text, sample };
       const state: RoleState = await (await send(endpoint, request, signal)).json();
       if (start && live && state.live && !state.report) {
-        // End, navigation and page close all return a pending hold. The
-        // durable ledger also expires it if the device loses connectivity.
+        // Ending a session releases only unanswered questions. The server
+        // keeps settled answers even if page close interrupts this request.
         releaseHold.current = () => {
           releaseHold.current = null;
           void fetch(endpoint, {
@@ -212,7 +214,7 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
       }
       if (signal.aborted) return;
       if (state.report || !state.live) releaseHold.current = null;
-      if (live || (call?.live && (!state.live || state.report))) refreshCredits();
+      if (call?.live && (!state.live || state.report)) refreshCredits();
       if (start) startKey.current = null;
       setCall(state);
       setPendingText("");
@@ -243,7 +245,16 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
       if (!signal.aborted) void play(state, unavailable);
     } catch (err) {
       if (signal.aborted) return;
-      if (start && live) refreshCredits();
+      if (start && live) {
+        refreshCredits();
+        if (err instanceof CallError && err.status === 402) {
+          releaseInput();
+          startKey.current = null;
+          setStage("idle");
+          onInsufficient();
+          return;
+        }
+      }
       if (!sample && text) setDraft(text);
       setPendingText("");
       recover(err, "connection");
@@ -265,7 +276,8 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
       form.set("kind", "transcribe");
       form.set("skill", path.skill);
       form.set("language", path.language);
-      form.set("lesson", String(path.lesson));
+      if (path.interview) form.set("interview", path.interview);
+      else form.set("lesson", String(path.lesson));
       form.set("id", call.id);
       form.set("audio", file, "answer.wav");
       const { text } = await (await send(endpoint, form, signal)).json();
@@ -295,7 +307,8 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
     const signal = begin("permission");
     setSeconds(0);
     setVolume(0);
-    const detector = createSpeechEndpoint();
+    const limit = path.interview ? callSeconds.interview : callSeconds.voice;
+    const detector = createSpeechEndpoint(path.interview ? 1900 : undefined);
     try {
       if (automatic && !input.current) {
         input.current = new CallInput();
@@ -311,6 +324,7 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
         },
         (err) => { if (!signal.aborted) recover(err, "micError"); },
         automatic ? input.current ?? undefined : undefined,
+        limit,
       );
       if (signal.aborted) return capture.cancel();
       mic.current = capture;
@@ -320,7 +334,7 @@ export function useRoleplay(path: RolePath, onReport: (score: number) => void, d
         if (signal.aborted || mic.current !== capture) return;
         const elapsed = performance.now() - since;
         const level = capture.level();
-        setSeconds(Math.min(20, Math.floor(elapsed / 1000)));
+        setSeconds(Math.min(limit, Math.floor(elapsed / 1000)));
         setVolume(level);
         if (!automatic) return;
         const state = detector.update(level, elapsed);

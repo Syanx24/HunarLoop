@@ -56,6 +56,7 @@ for (const [width, height] of [[1366, 768], [1280, 640]]) {
       const map = page.locator("[data-roadmap-scroll]");
       for (const item of [
         card,
+        page.locator("[data-interview-entry]"),
         card.getByText("110 XP"),
         card.locator(".next-task [data-resume]"),
         card.getByRole("button", { name: /Review mistakes/ }),
@@ -74,6 +75,39 @@ for (const [width, height] of [[1366, 768], [1280, 640]]) {
   });
 }
 
+test("the profile shows signup details and logs out through the account endpoint", async ({ page }) => {
+  let loggedOut = false;
+  const profile: Profile = {
+    name: "Ria Sen", email: "ria.sen@example.test", role: "graduate", goal: "explore",
+    skill: "dsa", language: "cpp", completed: 0, readyForPractice: false,
+  };
+  await page.route("**/api/account", route => {
+    if (route.request().method() === "POST") {
+      expect(route.request().postDataJSON()).toEqual({ action: "logout" });
+      loggedOut = true;
+    }
+    return route.fulfill({ json: { profile: loggedOut ? null : profile } });
+  });
+  await page.goto("/learn");
+  const button = page.getByRole("button", { name: "My profile" });
+  const dialog = page.getByRole("dialog", { name: "My profile" });
+  await button.click();
+  for (const field of [profile.name, profile.email, "I recently graduated", "Explore a new skill", "Algorithms (DSA)"]) {
+    await expect(dialog).toContainText(field);
+  }
+  await expect(dialog.locator("dt")).toHaveText(["About you", "Your goal", "Current skill"]);
+  await expect(dialog).not.toContainText("C++");
+  await expect(dialog.getByText("Admin", { exact: true })).toHaveCount(0);
+  await expect(dialog.locator('a[href="/admin"]')).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(button).toBeFocused();
+  await expect(page.getByText(profile.email)).toHaveCount(0);
+  await button.press("Enter");
+  await dialog.getByRole("button", { name: "Log out" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  expect(loggedOut).toBe(true);
+});
+
 test("returning after a pass centers the newly unlocked step", async ({ page }) => {
   await openPath(page);
   await expectCentered(page, 8);
@@ -89,10 +123,23 @@ test("returning after a pass centers the newly unlocked step", async ({ page }) 
 for (const cursor of [0, activityCount - 1, activityCount]) {
   test("handles the boundary at step " + cursor, async ({ page }) => {
     await openPath(page, cursor);
+    const interview = page.locator("[data-interview-entry]");
+    await expect(interview).toBeInViewport({ ratio: 0.99 });
+    await expect(interview).toContainText("Grand interview");
+    const summary = (await page.locator(".path-main > div").boundingBox())!;
+    const entry = (await interview.boundingBox())!;
+    expect(entry.y).toBeGreaterThan(summary.y + summary.height);
+    expect(entry.x).toBe(summary.x);
     if (cursor === activityCount) {
+      await expect(interview).toBeEnabled();
+      await expect(interview).toContainText("6 LoopCredits");
       await expect(page.locator('[aria-current="step"]')).toHaveCount(0);
       await expect(page.locator("[data-resume]")).toBeEnabled();
+      await interview.click();
+      await expect(page.locator("[data-interview=true]")).toBeVisible();
     } else {
+      await expect(interview).toBeDisabled();
+      await expect(interview).toContainText("Advanced");
       await expect(page.locator('[aria-current="step"]')).toBeInViewport({ ratio: 0.999 });
     }
   });
@@ -104,6 +151,7 @@ test.describe("Phone roadmap", () => {
   test("resumes in the page and keeps the skill card reachable above the trail", async ({ page }) => {
     await openPath(page);
     await expectCentered(page, 8, true);
+    await expect(page.locator("[data-interview-entry]")).toBeInViewport({ ratio: 0.99 });
     const card = page.locator(".path-main > div");
     await expect(card).not.toBeInViewport();
     await page.evaluate(() => window.scrollTo({ top: 0, behavior: "instant" }));
@@ -138,3 +186,57 @@ test("hovering each milestone companion blinks only its eyes", async ({ page }) 
     await expect(icon).toHaveCSS("translate", "none");
   }
 });
+
+for (const skill of ["dsa", "aiml", "sales", "communication"] as const) {
+  test("the " + skill + " admin profile links directly to the dashboard", async ({ page }) => {
+    const profile: Profile = {
+      name: "Ria Sen", email: "ria@example.test", role: "student", goal: "job", admin: true,
+      skill, language: skill === "dsa" || skill === "aiml" ? "python" : "en",
+      completed: 0, readyForPractice: false,
+    };
+    await page.route("**/api/account", route => route.fulfill({ json: { profile } }));
+    await page.goto("/learn");
+    await page.getByRole("button", { name: "My profile" }).click();
+    const dialog = page.getByRole("dialog", { name: "My profile" });
+    await expect(dialog.getByText("Admin", { exact: true })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: "Admin dashboard" })).toHaveAttribute("href", "/admin");
+  });
+
+  test("the " + skill + " guide matches the map and leaves progress unchanged", async ({ page }) => {
+    const profile: Profile = {
+      name: "Learner", email: "learner@example.test", role: "student", goal: "job",
+      skill, language: skill === "dsa" || skill === "aiml" ? "python" : "en",
+      completed: 3, readyForPractice: false,
+      journey: { cursor: 12, review: [], skipped: [10], scores: {}, xp: 140, streak: 1 },
+    };
+    await page.route("**/api/account", route => {
+      expect(route.request().method()).toBe("GET");
+      return route.fulfill({ json: { profile } });
+    });
+    await page.goto("/learn");
+    const eye = page.getByRole("button", { name: /How this path works/ });
+    await expect(eye).toBeVisible();
+    await expect(page.getByRole("banner").getByRole("button", { name: "Log out" })).toHaveCount(0);
+    await expect(page.locator(".path-title .display-language")).toHaveCount(skill === "communication" ? 0 : 1);
+    const map = page.locator("[data-roadmap-scroll]");
+    await expectCentered(page, 12);
+    const scroll = await map.evaluate(el => el.scrollTop);
+    await eye.click();
+    const guide = page.getByRole("dialog", { name: /How this path works/ });
+    const rows = guide.getByRole("listitem");
+    await expect(rows).toHaveCount(3);
+    const difficulties = ["Beginner", "Intermediate", "Advanced"];
+    await expect(rows.locator("strong")).toHaveText(difficulties);
+    await expect(map.locator("[data-difficulty]")).toHaveText(difficulties);
+    await expect(rows.locator("b")).toHaveText(["Earned", "3 / 8", "0 / 8"]);
+    await expect(guide).toContainText(skill === "sales" || skill === "communication" ? "3 LoopCredits" : "No LoopCredits needed");
+    await expect(guide).toContainText("Skipping is free");
+    await page.keyboard.press("Escape");
+    await expect(eye).toBeFocused();
+    await eye.press("Enter");
+    await guide.getByRole("button", { name: "Got it" }).click();
+    await expect(guide).toHaveCount(0);
+    expect(await map.evaluate(el => el.scrollTop)).toBe(scroll);
+    await expect(page.locator('[aria-current="step"]')).toHaveAttribute("data-step-id", "12");
+  });
+}

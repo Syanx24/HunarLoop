@@ -3,17 +3,30 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, CircleStop, Coins, RefreshCw, ShieldCheck } from "lucide-react";
+import { SupportInbox } from "@/components/support-inbox";
 import { Ledger } from "@/components/credit-wallet";
 import { refreshCredits } from "@/components/use-credits";
-import type { CreditReport } from "@/lib/credits";
+import type { AdminAccount, AdminReport } from "@/lib/credits";
 import s from "./admin.module.css";
 
 const uri = "/api/account/credits/admin";
 const money = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", maximumFractionDigits:4});
-const names = {voice:"Live calls", evaluation:"Custom feedback", podcast:"Podcasts"};
+const time = new Intl.DateTimeFormat("en-IN", {
+  day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata",
+});
+const names = {voice:"Live calls", evaluation:"Custom feedback", podcast:"Podcasts", interview:"Grand interviews"};
+
+function Identity({ account }: { account: AdminAccount }) {
+  return <span className={s.identity}>
+    <strong><bdi>{account.name}</bdi></strong>
+    <span dir="ltr">{account.email}</span>
+    {account.blocked && <span className={s.blocked}>Blocked</span>}
+    {account.admin && <span className={s.admin}>Your admin account</span>}
+  </span>;
+}
 
 export default function Admin() {
-  const [report, setReport] = useState<CreditReport>();
+  const [report, setReport] = useState<AdminReport>();
   const [ready, setReady] = useState(false);
   const [busy, setBusy] = useState(true);
   const [message, setMessage] = useState("");
@@ -27,7 +40,11 @@ export default function Admin() {
         cache: "no-store", signal: AbortSignal.timeout(10000),
         ...(change && { method: "POST", body: JSON.stringify(change), headers: {"Content-Type":"application/json"} }),
       });
-      if (!result.ok) throw new Error(result.status === 403 ? "Administrator access required." : "Unable to load or update limits. Refresh to check.");
+      if (!result.ok) {
+        if (result.status === 403) throw new Error("Administrator access required.");
+        if (result.status === 409) throw new Error("The account or request has changed. Refresh to check.");
+        throw new Error("Unable to update the dashboard. Refresh to check.");
+      }
       const data = await result.json();
       if (sequence !== counter.current) return;
       setReady(data.configured);
@@ -62,7 +79,18 @@ export default function Admin() {
     };
   }, [update]);
 
-  const person = report?.users.find(user => user.id === selected);
+  const accounts = report?.accounts ?? [];
+  const byId = new Map(accounts.map(account => [account.id, account]));
+  const wallets = new Map(report?.users.map(user => [user.id, user]));
+  const admin = accounts.find(account => account.admin);
+  const adminWallet = admin && wallets.get(admin.id);
+  const usage = report?.adminUsage;
+  const query = filter.trim().toLowerCase();
+  const matches = accounts.filter(({ name, email, id }) =>
+    [name, email, id].some(value => value.toLowerCase().includes(query))
+  );
+  const person = matches.find(user => user.id === selected);
+  const wallet = person && wallets.get(person.id);
   const active = report && report.enabled && ready && report.dailyLimit > report.spentToday;
   return <main className={s.page}>
     <header><Link href="/learn"><ArrowLeft size={18}/> My path</Link>
@@ -77,11 +105,33 @@ export default function Admin() {
       </section>
       <section className={s.metrics}>
         {[
-          ["Registered learners", report.users.length], ["Credits available", report.available],
+          ["Registered users", accounts.length], ["Credits available", report.available],
           ["Credits used", report.consumed], ["Spent today", money.format(report.spentToday)],
           ["Spent this month", money.format(report.spentMonth)],
           ["Podcast replays this month", report.cacheHits],
         ].map(([title, value]) => <div key={title}><p>{title}</p><strong>{value}</strong></div>)}
+      </section>
+      <SupportInbox />
+      <section aria-labelledby="requests-title">
+        <h2 id="requests-title">Credit requests</h2>
+        {report.requests.length === 0 ? <p>No pending requests.</p> : (
+          <ul className={s.requests}>
+            {report.requests.map(({ id, requestId, amount, expiresAt }) => {
+              const requester = byId.get(id);
+              return <li key={id + requestId}>
+                <div className={s.requester}>
+                  {requester ? <Identity account={requester}/> : <code>{id}</code>}
+                  <b><Coins size={17} aria-hidden />{amount} LoopCredits</b>
+                  <small>Review by <time dateTime={new Date(expiresAt).toISOString()}>{time.format(expiresAt)} IST</time></small>
+                </div>
+                <div className={s.decisions}>
+                  <button disabled={busy || !requester || requester.blocked} onClick={() => submit({action:"approve", id, requestId})}>Approve</button>
+                  <button disabled={busy} onClick={() => submit({action:"decline", id, requestId})}>Decline</button>
+                </div>
+              </li>;
+            })}
+          </ul>
+        )}
       </section>
       <div className={s.split}>
         <section>
@@ -111,27 +161,63 @@ export default function Admin() {
           <div className={s.line}><span>Saved by cache</span><b>{money.format(report.savingsToday)}</b><b>{money.format(report.savingsMonth)}</b></div>
         </section>
       </div>
-      <section>
-        <h2>Accounts</h2>
-        <p>Choose a learner by the account ID shown in their wallet.</p>
-        <input aria-label="Filter by account ID" type="search" placeholder="Account ID" value={filter} onChange={e => setFilter(e.target.value.trim().toLowerCase())}/>
+      {usage && <section aria-labelledby="admin-usage-title" className={s.adminUsage}>
+        <div>
+          <h2 id="admin-usage-title">Your admin usage</h2>
+          <p>Your account’s estimated API costs are included in the shared daily budget.</p>
+          <div className={s.creditStats}>
+            <span><strong>{adminWallet?.balance ?? 0}</strong> Available</span>
+            <span><strong>{usage.claimed}</strong> Claimed</span>
+            <span><strong>{adminWallet?.consumed ?? 0}</strong> Used</span>
+          </div>
+          <small>Claimed and used are lifetime totals for this account.</small>
+          {adminWallet && <details>
+            <summary>Credit history</summary>
+            <Ledger history={adminWallet.history} />
+          </details>}
+        </div>
+        <div>
+          <div className={s.line}><b>Feature</b><b>Today</b><b>Month</b></div>
+          {usage.features.map(item => <div key={item.feature} className={s.line}>
+            <span>{names[item.feature]}</span><span>{money.format(item.spentToday)}</span><span>{money.format(item.spentMonth)}</span>
+          </div>)}
+          <div className={s.line}><b>Total</b><b>{money.format(usage.spentToday)}</b><b>{money.format(usage.spentMonth)}</b></div>
+        </div>
+      </section>}
+      <section aria-labelledby="accounts-title">
+        <h2 id="accounts-title">Accounts</h2>
+        <p>Select a user to manage access and view credit history.</p>
+        <input aria-label="Search by name, email or account ID" type="search" placeholder="Name, email or account ID"
+          value={filter} onChange={e => setFilter(e.target.value)}/>
         <div className={s.split}>
           <div className={s.accounts}>
-            {report.users.filter(u => u.id.includes(filter)).map(user => (
+            {matches.length === 0 && <p>No matching accounts.</p>}
+            {matches.map(user => (
               <button aria-pressed={selected === user.id} key={user.id} onClick={() => setSelected(user.id)}>
-                <code>{user.id}</code><b><Coins size={15}/>{user.balance}</b>
+                <Identity account={user}/>
+                {wallets.has(user.id) && <b><Coins size={15} aria-hidden/>{wallets.get(user.id)?.balance}</b>}
               </button>
             ))}
           </div>
           {person && <div key={person.id} className={s.details}>
+            <Identity account={person}/>
             <code>{person.id}</code>
-            <h3>{person.balance} available · {person.consumed} used</h3>
-            <p>{money.format(person.spentToday)} today · {money.format(person.spentMonth)} this month</p>
-            <button disabled={busy || person.history.some(entry => entry.kind === "judge")} onClick={() => {
-              if (window.confirm("Grant the one-time judge allowance to this account?"))
-                submit({action:"judge", id:person.id});
-            }}>Grant 30 judge credits</button>
-            <Ledger history={person.history}/>
+            {!person.admin && <button className={person.blocked ? s.restore : s.stop} disabled={busy} onClick={() => {
+              const question = person.blocked
+                ? "Unblock " + person.email + "? They can sign in again."
+                : "Block " + person.email + "? This signs them out on all devices and prevents sign-in. Their progress and credits will be kept.";
+              if (window.confirm(question))
+                submit({ action: person.blocked ? "unblock" : "block", id: person.id });
+            }}>{person.blocked ? "Unblock user" : "Block user"}</button>}
+            {wallet ? <>
+              <h3>{wallet.balance} available · {wallet.consumed} used</h3>
+              <p>{money.format(wallet.spentToday)} today · {money.format(wallet.spentMonth)} this month</p>
+              <button disabled={busy || person.blocked || wallet.history.some(entry => entry.kind === "judge")} onClick={() => {
+                if (window.confirm("Grant the one-time judge allowance to this account?"))
+                  submit({action:"judge", id:person.id});
+              }}>Grant 30 judge credits</button>
+              <Ledger history={wallet.history}/>
+            </> : <p>Wallet not yet activated.</p>}
           </div>}
         </div>
       </section>

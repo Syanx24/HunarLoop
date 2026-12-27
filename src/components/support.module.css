@@ -1,0 +1,190 @@
+.trigger, .supportDialog button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease;
+}
+.trigger svg, .supportDialog svg { flex: none; }
+.trigger[data-variant="profile"] {
+  width: 100%;
+  flex-wrap: wrap;
+  min-height: 46px;
+  background: var(--tint);
+  color: var(--pine);
+  border-radius: 25px;
+  padding: 10px 16px;
+  margin: 0 0 10px;
+}
+.trigger[data-variant="profile"]:hover { background: var(--mint); }
+.trigger:is([data-variant="contact"], [data-variant="issue"]) {
+  min-height: 36px;
+  padding: 4px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  font-size: 0.94rem;
+  color: inherit;
+  line-height: 1.4;
+}
+.trigger[data-variant="issue"] { display: flex; margin: 2px auto; }
+.trigger:hover { text-decoration-thickness: 2px; }
+body:has(.supportDialog[open]) { overflow: hidden; }
+.supportDialog {
+  width: min(510px, calc(100% - 24px));
+  max-width: none;
+  max-height: calc(100dvh - 28px);
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: var(--ivory);
+  color: var(--ink);
+  border-radius: 30px;
+  box-shadow: 0 18px 70px #261a3833;
+  overflow: auto;
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  font-size: 1rem;
+  line-height: 1.5;
+}
+.supportDialog::backdrop { background: #26203563; }
+.sheetBody {
+  --edge: clamp(16px, 4vw, 25px);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 0 var(--edge) var(--edge);
+}
+.top, .rowHead, .rowFoot, .listTools, .reportForm label > span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  justify-content: space-between;
+}
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 15px var(--edge);
+  margin: 0 calc(-1 * var(--edge));
+  background: var(--mint);
+  gap: 12px;
+}
+.top h2 {
+  font-size: clamp(1.15rem, 4.5vw, 1.5rem);
+  font-weight: 700;
+  line-height: 1.3;
+  margin-right: auto;
+}
+.top .buoy, .top button, .receipt button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  background: var(--ivory);
+}
+.top .buoy { background: var(--pine); color: var(--ivory); }
+.supportDialog button:disabled { cursor: default; opacity: .55; }
+.top button:hover, .receipt button:hover { background: #ffffff; }
+.switcher {
+  border: 1px solid var(--line);
+  border-radius: 21px;
+  padding: 4px;
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+}
+.switcher button {
+  border-radius: 17px;
+  font-size: .94rem;
+  padding: 8px 6px;
+  min-height: 40px;
+  line-height: 1.4;
+  flex-wrap: wrap;
+}
+.switcher [aria-pressed="true"] { background: var(--pine); color: var(--ivory); }
+.unread {
+  display: inline-block;
+  border-radius: 16px;
+  padding: 2px 8px;
+  background: #ffcfdb;
+  font-size: .8rem;
+  font-weight: 650;
+  color: #70213a;
+}
+.guest, .reportForm p, .receipt p { font-size: .88rem; }
+.guest { padding: 10px 13px; border-radius: 15px; background: #ece8ff; }
+.receipt {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-radius: 18px;
+  background: var(--tint);
+  padding: 12px;
+  color: var(--pine);
+}
+.receipt button { margin-left: auto; width: 32px; height: 32px; }
+.failure { color: #8c2439; background: #ffe2e4; padding: 10px 14px; border-radius: 16px; }
+.failure button { display: block; text-decoration: underline; min-height: 36px; }
+.reportForm, .detail {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.reportForm label { display: grid; gap: 6px; font-weight: 600; min-width: 0; }
+.reportForm label > span { flex-wrap: wrap; }
+.reportForm small, .reportForm p, .rowFoot { color: #5d564e; font-weight: 450; }
+.reportForm :is(textarea, select, input) {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  font-size: 1rem;
+  font-weight: 450;
+  border: 1px solid #c9c7b5;
+  border-radius: 15px;
+  background: #fffefa;
+  color: var(--ink);
+  padding: 10px 12px;
+}
+.reportForm textarea { resize: vertical; min-height: 112px; }
+.reportForm button { width: 100%; min-height: 48px; padding: 10px 16px; }
+.supportDialog :focus-visible { outline: 3px solid var(--pine); outline-offset: 2px; }
+.supportDialog :is(button, textarea, input, select) { scroll-margin-top: 90px; }
+.listTools { flex-wrap: wrap; color: var(--pine); font-size: .92rem; }
+.listTools button { margin-left: auto; }
+.supportDialog .lightButton {
+  min-height: 38px;
+  padding: 6px 13px;
+  background: var(--tint);
+  color: var(--pine);
+  border-radius: 24px;
+  justify-self: start;
+}
+.supportDialog .lightButton:hover { background: var(--mint); }
+.supportDialog .reportRow {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding: 13px 16px;
+  font-weight: 400;
+  gap: 6px;
+  text-align: left;
+  border: 1px solid var(--line);
+  background: #fffefa;
+  border-radius: 19px;
+}
+.reportRow:hover { background: var(--tint); }
+.rowHead, .rowFoot { flex-wrap: wrap; font-size: .85rem; }
+.rowHead strong { color: var(--pine); }
+.rowFoot svg { margin-left: auto; }
+.preview { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.empty { display: grid; justify-items: center; gap: 10px; padding: 22px; color: var(--pine); }
+@media (max-width: 360px) {
+  .top .buoy { display: none; }
+  .switcher button { font-size: .875rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .supportDialog button, .trigger { transition: none; }
+}

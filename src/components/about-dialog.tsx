@@ -1,11 +1,23 @@
 import Image from "next/image";
-import { X } from "lucide-react";
+import { BadgeCheck, Headphones, MessagesSquare, Mic, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
+import { aboutStory } from "@/lib/about-story";
 import { aboutText } from "@/lib/about";
+import { htmlLanguage } from "@/lib/languages";
+import { Companion } from "./companion";
+import { LoopMark } from "./loop-mark";
 import { HostCharacter } from "./host-character";
 import { useLocale } from "./locale";
 import s from "./about-dialog.module.css";
 
+const products = [
+  { Icon: Headphones, key: "listen" },
+  { Icon: Mic, key: "speak" },
+  { Icon: MessagesSquare, key: "respond" },
+  { Icon: BadgeCheck, key: "prism" },
+] as const;
+
+const team = aboutText.en;
 const people = [
   { name: "Sayan Bhattacharjee", host: "Sayan", role: "Developer", photo: "/sayan.png" },
   { name: "Parthika Ray", host: "Parthi", role: "UI & Design", photo: "/parthika.png" },
@@ -31,8 +43,6 @@ function SocialMarks() {
 }
 
 function Profile({ person }: { person: (typeof people)[number] }) {
-  const { locale } = useLocale();
-  const copy = aboutText[locale];
   const [flipped, setFlipped] = useState(false);
 
   return (
@@ -40,7 +50,7 @@ function Profile({ person }: { person: (typeof people)[number] }) {
       <button
         type="button"
         className={s.portrait}
-        aria-label={person.name + " · " + copy.mascot}
+        aria-label={person.name + " · " + team.mascot}
         aria-pressed={flipped}
         onPointerEnter={(e) => { if (e.pointerType === "mouse") setFlipped(true); }}
         onPointerLeave={(e) => { if (e.pointerType === "mouse") setFlipped(false); }}
@@ -58,8 +68,8 @@ function Profile({ person }: { person: (typeof people)[number] }) {
       </button>
       <h3 lang="en">{person.name}</h3>
       <strong lang="en">{person.role}</strong>
-      <p>{copy.course}</p>
-      <p>{copy.batch}</p>
+      <p>{team.course}</p>
+      <p>{team.batch}</p>
       <SocialMarks />
     </article>
   );
@@ -68,6 +78,7 @@ function Profile({ person }: { person: (typeof people)[number] }) {
 export default function AboutDialog({ onClose }: { onClose: () => void }) {
   const { locale } = useLocale();
   const copy = aboutText[locale];
+  const story = aboutStory[locale];
   const dialog = useRef<HTMLDialogElement>(null);
 
   useLayoutEffect(() => {
@@ -75,17 +86,42 @@ export default function AboutDialog({ onClose }: { onClose: () => void }) {
   }, []);
 
   return (
-    <dialog ref={dialog} className={s.dialog} aria-labelledby="team-heading"
+    <dialog ref={dialog} className={s.dialog} lang={htmlLanguage(locale)}
+      aria-labelledby="about-name about-heading"
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) e.currentTarget.close(); }}>
       <div className={s.content}>
-        <button type="button" className={s.close} aria-label={copy.close} onClick={() => dialog.current?.close()}>
-          <X aria-hidden size={21} />
-        </button>
-        <h2 id="team-heading">{copy.title}</h2>
-        <div className={s.team}>
-          {people.map((person) => <Profile key={person.host} person={person} />)}
+        <div className={s.bar}>
+          <span id="about-name"><LoopMark width={36} />{story.brand}</span>
+          <button type="button" className={s.close} aria-label={copy.close} onClick={() => dialog.current?.close()}>
+            <X aria-hidden size={21} />
+          </button>
         </div>
+        <section className={s.mission} aria-labelledby="about-heading">
+          <div className={s.headline}>
+            <h2 id="about-heading">{story.heading}</h2>
+            <Companion shape="sun" />
+          </div>
+          <p>{story.mission}</p>
+          <p>{story.practice}</p>
+        </section>
+        <section className={s.sarvam} aria-labelledby="sarvam-heading">
+          <h2 id="sarvam-heading">{story.sarvam}</h2>
+          <dl>
+            {products.map(({ Icon, key }) => (
+              <div key={key}>
+                <dt><Icon size={20} aria-hidden />{story.productNames[key]}</dt>
+                <dd>{story[key]}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+        <section lang="en" aria-labelledby="team-heading">
+          <h2 id="team-heading" className={s.teamTitle}>{team.title}</h2>
+          <div className={s.team}>
+            {people.map((person) => <Profile key={person.host} person={person} />)}
+          </div>
+        </section>
       </div>
     </dialog>
   );

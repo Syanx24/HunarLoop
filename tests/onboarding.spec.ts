@@ -24,7 +24,7 @@ async function capture(page: Page, info: TestInfo, name: string) {
   });
 }
 for (const width of [360, 768, 1366]) {
-  test("landing and demo at " + width, async ({ page }, info) => {
+  test("landing and footer at " + width, async ({ page }, info) => {
     await page.setViewportSize({ width, height: 850 });
     await page.goto("/");
     await expect(page.getByRole("heading", { level: 1 })).toContainText(
@@ -44,11 +44,18 @@ for (const width of [360, 768, 1366]) {
     await expect(
       page.getByText(/Each skill and language has its own progress/),
     ).toBeVisible();
-    await page.getByRole("link", { name: "Try a demo" }).click();
-    await expect(page).toHaveURL(/\/practice$/);
-    await expect(
-      page.getByRole("button", { name: /your money back/ }),
-    ).toBeVisible();
+    await expect(page.locator('a[href="/practice"]')).toHaveCount(0);
+    await expect(page.locator(".hero-actions a")).toHaveAttribute("href", "/signup");
+    await page.getByText("Is it free to get started?").click();
+    await expect(page.getByText(/20 free LoopCredits/)).toBeVisible();
+    const footer = page.getByRole("contentinfo");
+    await expect(footer.getByText("Made with ❤️ for Sarvam Year-End Hackathon.")).toBeVisible();
+    const status = footer.getByText("In building mode");
+    await expect(status).toBeVisible();
+    const dotAnimation = () => status.evaluate(el => getComputedStyle(el, "::before").animationName);
+    await expect.poll(dotAnimation).toBe("build-blink");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(dotAnimation).toBe("none");
   });
 }
 
@@ -115,7 +122,7 @@ test("Communication sign-up skips language selection", async ({ page }) => {
   await expect(page.getByRole("radio", {name:"Communication skills"})).toBeChecked();
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.locator(".path-title span")).toHaveText("English");
-  await expect(page.locator(".path-title button, [data-app-language]")).toHaveCount(0);
+  await expect(page.locator(".path-title button.display-language, [data-app-language]")).toHaveCount(0);
   expect((await (await page.request.get("/api/account")).json()).profile)
     .toMatchObject({ skill: "communication", language: "en" });
 });
@@ -179,6 +186,7 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   await button(translate("hinglish", "Start practice")).click();
   await expect(page.locator('[data-sales-lesson="0"]')).toBeVisible();
   await button(translate("hinglish", "My path")).click();
+  await button(translate("hinglish", "My profile")).click();
   await button(translate("hinglish", "Log out")).click();
   await expect(page).toHaveURL(/\/$/);
   await page.goto("/learn");
@@ -192,20 +200,20 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   await page.getByLabel("Password", { exact: true }).fill(password);
   await button("Log in").click();
   await expect(button(translate("hinglish", "Continue learning"))).toBeVisible();
-  await expect(page.locator(".path-title button")).toHaveText("Hinglish");
+  await expect(page.locator(".path-title button.display-language")).toHaveText("Hinglish");
   await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
   await button(translate("hinglish", "Change skill")).click();
   await choose("Communication skills");
   await button(translate("hinglish", "Save changes")).click();
   await expect(page.locator(".path-title")).toContainText("Communication skills");
-  await expect(page.locator(".path-title button, [data-app-language]")).toHaveCount(0);
+  await expect(page.locator(".path-title button.display-language, [data-app-language]")).toHaveCount(0);
   await expect(button("Start lesson")).toBeVisible();
   await page.reload();
   await expect(
     page.getByRole("heading", { name: "Give a clear update" }),
   ).toBeVisible();
   await expect(page.locator(".path-title span")).toHaveText("English");
-  await expect(page.locator(".path-title button")).toHaveCount(0);
+  await expect(page.locator(".path-title button.display-language")).toHaveCount(0);
   await page.getByRole("link", { name: "HunarLoop home" }).click();
   await expect(
     page.getByRole("link", { name: "My path", exact: true }).first(),

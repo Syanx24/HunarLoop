@@ -26,6 +26,9 @@ export type Journey = {
 };
 
 export interface Profile {
+  /** Computed for the current session by the server. Never accepted on signup. */
+  admin?: boolean;
+  accountId?: string;
   name: string;
   email: string;
   role: "student" | "graduate" | "working" | "other";
@@ -37,10 +40,27 @@ export interface Profile {
   journey?: Journey;
 }
 
+export type ProfileDetails = Pick<Profile, "name" | "role" | "goal">;
+
 export function position(profile: Profile) {
   // Resume profiles that were already between theory and practice.
   return profile.journey?.cursor ??
     profile.completed * activitiesPerLesson + (profile.readyForPractice ? 3 : 0);
+}
+
+export function canOpenActivity(profile: Profile, step: number) {
+  return Number.isInteger(step) && step >= 0 && step < activityCount &&
+    (profile.admin === true || step <= position(profile));
+}
+
+export function canOpenLesson(profile: Profile, lesson: number) {
+  return Number.isInteger(lesson) && lesson >= 0 && lesson < lessonCount &&
+    (profile.admin === true || lesson <= profile.completed);
+}
+
+export function interviewUnlocked(profile: Profile) {
+  return profile.admin === true ||
+    (position(profile) === activityCount && !profile.journey?.skipped?.length);
 }
 
 export function isVoiceStep(skill: Skill, step: number) {

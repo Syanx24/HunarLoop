@@ -14,6 +14,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/account/podcast/route";
 import { currentProfile } from "@/server/local-accounts";
 import { configureCredits, creditReport } from "@/server/credits";
+import { speechCost } from "@/server/meter";
 import type { Profile } from "@/lib/profile";
 
 vi.mock("server-only", () => ({}));
@@ -101,12 +102,29 @@ afterEach(() => {
 
 it("requires an explicit start for a cache miss and keeps free replays during a freeze", async () => {
   expect((await render({...dsa, generate:false})).status).toBe(409);
-  configureCredits(true, 0.01);
-  expect((await render()).status).toBe(503);
+  configureCredits(false, 20);
+  expect(await (await metadata()).json()).toMatchObject({
+    spoken: "bn", cached: false, available: false, reason: "paused",
+  });
+  expect(await (await render()).json()).toMatchObject({ reason: "paused" });
+  // Enough for the first pair, but just below the cost of all four lines.
+  const { lines } = await (await metadata()).json();
+  const total = (lines as string[]).reduce((sum, text) => sum + speechCost(text), 0);
+  configureCredits(true, Math.floor((total - 1) / 10_000) / 100);
+  expect(await (await metadata()).json()).toMatchObject({
+    spoken: "bn", cached: false, available: false, reason: "budget", lines,
+  });
+  const blocked = await render();
+  expect(blocked.status).toBe(503);
+  expect(await blocked.json()).toMatchObject({ reason: "budget" });
+  expect(creditReport(["podcast-test"]).spentToday).toBe(0);
   expect(send).not.toHaveBeenCalled();
   configureCredits(true, 20);
   expect((await render()).status).toBe(200);
   configureCredits(false, 20);
+  expect(await (await metadata()).json()).toEqual({
+    spoken: "bn", cached: true, available: true, lines,
+  });
   const before = creditReport(["podcast-test"]);
   expect(before.spentToday).toBeGreaterThan(0);
   expect((await render({...dsa,generate:false})).status).toBe(200);
@@ -174,6 +192,7 @@ it("reads Bengali DSA for free and shares a single render across concurrent and 
   for (const result of [first, second, replay]) {
     expect(result.status).toBe(200);
     expect(result.headers.get("content-type")).toMatch(/^audio\/wav/);
+    expect(result.headers.get("x-podcast-language")).toBe("bn");
     const bytes = Buffer.from(await result.arrayBuffer());
     expect(bytes.toString("ascii", 0, 4)).toBe("RIFF");
     expect(bytes.readUInt32LE(40)).toBe(bytes.length - 44);
@@ -241,7 +260,7 @@ it("keeps an uncached transcript readable without a key", async () => {
   vi.stubEnv("SARVAM_API_KEY", "");
   const input = { ...dsa, spoken: "en" };
   const info = await (await metadata(input)).json();
-  expect(info).toMatchObject({ available: false, cached: false });
+  expect(info).toMatchObject({ spoken: "en", available: false, cached: false, reason: "unconfigured" });
   expect(info.lines).toHaveLength(4);
   expect((await render(input)).status).toBe(503);
   expect(await (await metadata(input)).json()).toEqual(info);
@@ -277,6 +296,13 @@ it("reuses good lines when a late turn is invalid and only retries that turn", a
   expect(send).toHaveBeenCalledTimes(4);
   expect(await (await metadata(input)).json()).toMatchObject({ cached: false });
   fail = false;
+  // The remaining budget covers just the failed line. Previously saved lines
+  // must be excluded from the preflight estimate and the actual requests.
+  const spent = creditReport(["podcast-test"]).spentToday;
+  configureCredits(true, Math.ceil((spent + speechCost(lines[3]) / 1_000_000) * 100) / 100);
+  expect(await (await metadata(input)).json()).toEqual({
+    spoken: "ta", available: true, cached: false, lines,
+  });
   expect((await render(input)).status).toBe(200);
   expect(send).toHaveBeenCalledTimes(5);
   expect(JSON.parse(String(send.mock.calls[4][1]?.body)).text).toBe(lines[3]);
@@ -333,6 +359,9 @@ it("does not buy speech when the cache directory cannot be created", async () =>
   writeFileSync(join(directory, "podcasts"), "blocked");
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
+    expect(await (await metadata()).json()).toMatchObject({
+      spoken: "bn", available: false, cached: false, reason: "storage",
+    });
     expect((await render()).status).toBe(503);
     expect(send).not.toHaveBeenCalled();
   } finally {
@@ -349,5 +378,25 @@ it("falls back to saved WAVs if the episode database becomes unreadable", async 
   const replay = await render();
   expect(bytes.equals(Buffer.from(await replay.arrayBuffer()))).toBe(true);
   expect((await render({ ...dsa, spoken: "en" })).status).toBe(503);
+  expect(send).toHaveBeenCalledTimes(4);
+});
+
+it("encodes a Bulbul mix for MP3 playback once and replays it without buying more audio", async () => {
+  const accept = { accept: "audio/mpeg, audio/wav" };
+  const first = await render(dsa, accept);
+  expect(first.status).toBe(200);
+  expect(first.headers.get("content-type")).toBe("audio/mpeg");
+  expect(first.headers.get("x-podcast-language")).toBe(dsa.spoken);
+  const mp3 = Buffer.from(await first.arrayBuffer());
+  expect(mp3.readUInt16BE(0)).toBe(0xfff3);
+  expect(send).toHaveBeenCalledTimes(4);
+  vi.stubEnv("SARVAM_API_KEY", "");
+  configureCredits(false, 0);
+  const replay = await render({ ...dsa, generate:false }, accept);
+  expect(replay.headers.get("content-type")).toBe("audio/mpeg");
+  expect(Buffer.from(await replay.arrayBuffer()).equals(mp3)).toBe(true);
+  const wav = await render({ ...dsa, generate:false });
+  expect(wav.headers.get("content-type")).toBe("audio/wav");
+  expect(wav.headers.get("x-podcast-cues")).toBe(first.headers.get("x-podcast-cues"));
   expect(send).toHaveBeenCalledTimes(4);
 });

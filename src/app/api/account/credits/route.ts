@@ -1,23 +1,24 @@
 import type { NextRequest } from "next/server";
 import { z } from "zod";
 import { creditUser, isCreditAdmin } from "@/server/credit-user";
-import { headers, local } from "@/server/local-request";
-import { CreditError, mockPurchase, wallet } from "@/server/credits";
+import { guard, headers, readJson } from "@/server/local-request";
+import { claimWelcome, CreditError, requestTopUp, wallet } from "@/server/credits";
 import { configured } from "@/server/sarvam";
 
 export const runtime = "nodejs";
 
-const checkout = z.strictObject({
-  amount: z.int().min(1).max(10),
-  requestId: z.uuid(),
-});
+const command = z.union([
+  z.strictObject({ action: z.literal("welcome") }),
+  z.strictObject({ amount: z.int().min(1).max(10), requestId: z.uuid() }),
+]);
 
 function result(data: unknown, status = 200) {
   return Response.json(data, { status, headers });
 }
 
 async function credits(request: NextRequest) {
-  if (!local(request)) return result({ wallet: null }, 403);
+  const denied = guard(request, "credits");
+  if (denied) return denied;
   try {
     const id = creditUser(request);
     if (!id) return result({ wallet: null }, request.method === "GET" ? 200 : 401);
@@ -26,9 +27,10 @@ async function credits(request: NextRequest) {
       const length = Number(request.headers.get("content-length"));
       if (request.headers.get("content-type")?.split(";")[0] !== "application/json" ||
           !Number.isSafeInteger(length) || length < 1 || length > 512) return result({}, 400);
-      const parsed = checkout.safeParse(await request.json().catch(() => null));
+      const parsed = command.safeParse(await readJson(request, 512).catch(() => null));
       if (!parsed.success) return result({}, 422);
-      current = mockPurchase(id, parsed.data.amount, parsed.data.requestId);
+      if ("action" in parsed.data) return result({ showWelcome: claimWelcome(id) });
+      current = requestTopUp(id, parsed.data.amount, parsed.data.requestId);
     } else {
       current = wallet(id);
     }

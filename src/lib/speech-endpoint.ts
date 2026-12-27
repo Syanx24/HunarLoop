@@ -2,10 +2,9 @@ type Phase = "waiting" | "speaking" | "pause" | "finished";
 
 const onsetWindowMs = 680;
 const minimumVoiceMs = 240;
-const endPauseMs = 1320;
 
 /** One detector per answer. Feed capture.level() and a monotonic clock in ms. */
-export function createSpeechEndpoint() {
+export function createSpeechEndpoint(endPauseMs = 1320) {
   const recent: { level: number; ms: number }[] = [];
   let previousMs = 0;
   let windowMs = 0;

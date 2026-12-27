@@ -181,6 +181,20 @@ describe("voice capture", () => {
     expect((await capture.stop()).size).toBe(640_044);
   });
 
+  it("gives a Grand Interview answer 30 seconds while still capping delayed recordings", async () => {
+    const mic = microphone();
+    mic.decode.mockResolvedValueOnce({
+      length: 500_000, sampleRate: 16_000, numberOfChannels: 1,
+      getChannelData: () => new Float32Array(500_000),
+    });
+    const capture = await startCapture(mic.onLimit, mic.onError, undefined, 30);
+    vi.advanceTimersByTime(29_999);
+    expect(mic.onLimit).not.toHaveBeenCalled();
+    vi.advanceTimersByTime(1);
+    expect(mic.onLimit).toHaveBeenCalledOnce();
+    expect((await capture.stop()).size).toBe(960_044);
+  });
+
   it("discards cancelled audio without decoding or notifying", async () => {
     const mic = microphone();
     const capture = await mic.start();

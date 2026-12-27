@@ -36,7 +36,7 @@ test("podcast playback, transcript navigation and first earned milestone", async
   await page.goto("/learn");
   await expect(button("Start lesson")).toBeEnabled();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
-  await expect(page.locator(".path-title button, [data-app-language]")).toHaveCount(0);
+  await expect(page.locator(".path-title button.display-language, [data-app-language]")).toHaveCount(0);
   await expect(page.locator(".path-title span")).toHaveText("English");
   await shot("communication-path");
   await seedSteps(page, "communication", "en", 0, 2);

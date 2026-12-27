@@ -359,20 +359,20 @@ const bnSales = [
   ],
 ];
 
-// The written exercises follow Aditi's shop. Arjun plays the customer
+// The written exercises follow Parthi's shop. Sayan plays the customer
 // in the second live milestone, including inflected names in the brief.
-function arjunBrief(language: SpokenLanguage, prompt: string) {
+function sayanBrief(language: SpokenLanguage, prompt: string) {
   switch (language) {
-    case "en": return prompt.replace("Aditi", "Arjun").replace("her schedule", "his schedule");
+    case "en": return prompt.replace("Parthi", "Sayan").replace("her schedule", "his schedule");
     case "hi":
-    case "hinglish": return prompt.replace("अदिति", "अर्जुन");
-    case "bn": return prompt.replace("অদিতির", "অর্জুনের").replace("অদিতি", "অর্জুন");
-    case "ta": return prompt.replace("அதிதியின்", "அர்ஜுனின்").replace("அதிதி", "அர்ஜுன்");
-    case "te": return prompt.replace("అదితి", "అర్జున్").replace("ఆమెకు", "ఆయనకు");
-    case "mr": return prompt.replace("अदितीं", "अर्जुन यां");
-    case "gu": return prompt.replace("અદિતિ", "અર્જુન");
-    case "kn": return prompt.replace("ಅದಿತಿ", "ಅರ್ಜುನ್");
-    case "ml": return prompt.replace("അദിതിയുടെ", "അർജുന്റെ").replace("അദിതി", "അർജുൻ");
+    case "hinglish": return prompt.replace("पार्थी", "सायन");
+    case "bn": return prompt.replace("পার্থির", "সায়নের").replace("পার্থি", "সায়ন");
+    case "ta": return prompt.replace("பார்த்தியின்", "சாயனின்").replace("பார்த்தி", "சாயன்");
+    case "te": return prompt.replace("పార్థి", "సాయన్").replace("ఆమెకు", "ఆయనకు");
+    case "mr": return prompt.replace("पार्थीं", "सायन यां");
+    case "gu": return prompt.replace("પાર્થિ", "સાયન");
+    case "kn": return prompt.replace("ಪಾರ್ಥಿ", "ಸಾಯನ್");
+    case "ml": return prompt.replace("പാർഥിയുടെ", "സായന്റെ").replace("പാർഥി", "സായൻ");
   }
 }
 
@@ -388,11 +388,11 @@ export function roleScene(path: RolePath) {
   const sales = salesLesson(path.language, i);
   const signs = path.language === "bn" ? bnSales[i] : [...enSales[i], conclusion[i]];
   const goal = [
-    partner === "Arjun" ? arjunBrief(path.language, sales.prompt) : sales.prompt,
+    partner === "Sayan" ? sayanBrief(path.language, sales.prompt) : sales.prompt,
     "Basic · ₹199 · " + sales.plans[0],
     "Pro · ₹399 · " + sales.plans[1],
   ].join(" ");
-  const opening = partner === "Arjun"
+  const opening = partner === "Sayan"
     ? sales.opening.replace("रही हूँ", "रहा हूँ").replace("बांधतेय", "बांधतोय").replace("ಸಿದ್ಧಳಿದ್ದೇನೆ", "ಸಿದ್ಧನಿದ್ದೇನೆ")
     : sales.opening;
   const stages: Stage[] = sales.questions.map(([question], n) => ({

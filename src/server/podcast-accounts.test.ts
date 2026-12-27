@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { NextRequest } from "next/server";
 import { afterEach, expect, it, vi } from "vitest";
+import { spokenLanguages } from "@/lib/profile";
 import { changeAccount } from "./local-accounts";
 import { configureCredits } from "./credits";
 import { cookieName } from "./local-request";
@@ -26,7 +27,6 @@ async function learner(name: string, language: string) {
     language,
   });
   const headers = { host, origin, cookie: cookieName + "=" + token };
-  const body = JSON.stringify({ ...episode, language, generate:true });
   return {
     preview(spoken = episode.spoken) {
       const query = new URLSearchParams({
@@ -37,7 +37,8 @@ async function learner(name: string, language: string) {
       });
       return new NextRequest(url + "?" + query, { headers });
     },
-    play() {
+    play(spoken = episode.spoken, generate = true) {
+      const body = JSON.stringify({ ...episode, language, spoken, generate });
       return new NextRequest(url, {
         method: "POST",
         headers: {
@@ -104,11 +105,56 @@ it("replays a saved Bengali lesson for a different account after a module reload
     available: false,
     cached: false,
   });
-  const replay = await POST(second.play());
+  const replay = await POST(second.play("bn", false));
   expect(replay.status).toBe(200);
-  for (const key of ["x-podcast-cues", "x-podcast-duration"])
+  for (const key of ["x-podcast-language", "x-podcast-cues", "x-podcast-duration"])
     expect(replay.headers.get(key)).toBe(recording.headers.get(key));
   const saved = Buffer.from(await recording.arrayBuffer());
   expect(saved.equals(Buffer.from(await replay.arrayBuffer()))).toBe(true);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it("routes all ten spoken languages independently of the Sales path and replays each cached mix", async () => {
+  using data = mkdtempDisposableSync(join(tmpdir(), "hunarloop-ten-voices-"));
+  vi.stubEnv("HUNARLOOP_DATA_DIR", data.path);
+  configureCredits(true, 20);
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  const wav = testAudio();
+  const send = vi.fn<typeof fetch>(async () => Response.json({ audios: [wav] }));
+  vi.stubGlobal("fetch", send);
+
+  const user = await learner("Mina", "mr");
+  for (const spoken of spokenLanguages) {
+    // Simulate separate workers sharing the same storage and budget.
+    vi.resetModules();
+    const { GET, POST } = await import("@/app/api/account/podcast/route");
+    const preview = await (await GET(user.preview(spoken))).json();
+    expect(preview).toMatchObject({ spoken, available: true, cached: false });
+    expect(send).not.toHaveBeenCalled();
+    const play = await POST(user.play(spoken));
+    expect(play.status).toBe(200);
+    expect(play.headers.get("x-podcast-language")).toBe(spoken);
+    expect(send).toHaveBeenCalledTimes(4);
+    const requests = send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)));
+    for (const text of preview.lines) {
+      expect(requests).toContainEqual(expect.objectContaining({
+        text,
+        language_code: (spoken === "hinglish" ? "hi" : spoken) + "-IN",
+        speaker: expect.stringContaining("_" + (spoken === "hinglish" ? "enhi" : spoken) + "_"),
+      }));
+    }
+    send.mockClear();
+  }
+
+  configureCredits(false, 0);
+  const { GET, POST } = await import("@/app/api/account/podcast/route");
+  for (const spoken of spokenLanguages) {
+    expect(await (await GET(user.preview(spoken))).json()).toMatchObject({
+      spoken, available: true, cached: true,
+    });
+    const replay = await POST(user.play(spoken, false));
+    expect(replay.status).toBe(200);
+    expect(replay.headers.get("x-podcast-language")).toBe(spoken);
+  }
   expect(send).not.toHaveBeenCalled();
 });

@@ -25,10 +25,47 @@
   overflow: hidden;
   border-radius: inherit;
 }
-.greeting p {
+.pathLabel {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+  margin-bottom: 2px;
   font-weight: 590;
   font-size: 14px;
-  margin-bottom: 2px;
+  line-height: 1.3;
+}
+.pathLabel button {
+  position: relative;
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1.5px solid var(--pine);
+  border-radius: 50%;
+  background: var(--ivory);
+  color: var(--pine);
+}
+.unreadDot {
+  position: absolute;
+  top: -4px;
+  right: -4px;
+  width: 12px;
+  height: 12px;
+  background: var(--rust);
+  border: 2px solid var(--ivory);
+  border-radius: 50%;
+}
+.pathLabel button::before {
+  content: "";
+  position: absolute;
+  inset: -7px;
+  border-radius: inherit;
+}
+.pathLabel button:hover {
+  background: var(--mint);
 }
 .summary .greeting h1 {
   font-size: clamp(24px, 4.4dvh - 5px, 35px);
@@ -55,8 +92,38 @@
   margin-bottom: min(12px, var(--space));
 }
 .title > div {
-  flex: 1;
+  flex: 1 1 min-content;
   min-width: 0;
+}
+.skillHeading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.skillHeading strong {
+  min-width: 0;
+  overflow-wrap: break-word;
+}
+.guideInfo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  border-radius: 50%;
+  color: var(--pine);
+  background: var(--tint);
+  font-size: 16px;
+  font-weight: 750;
+  line-height: 1;
+  transition: none;
+}
+.guideInfo::before {
+  content: "";
+  position: absolute;
+  inset: -7px; /* Keep a 40px tap target around the smaller icon. */
+  border-radius: inherit;
 }
 .title strong {
   display: block;
@@ -71,11 +138,12 @@
   margin-top: 1px;
   font-size: 14px;
 }
-.title button {
+.title > button {
+  margin-left: auto;
   min-height: 42px;
   background: #f2f1da;
 }
-.title button:hover {
+.title > button:hover {
   background: var(--mint);
 }
 .feature {
@@ -195,10 +263,19 @@
 }
 @media (min-width: 791px) {
   .layout {
-    grid-template-rows: minmax(0, 1fr);
+    grid-template-rows: minmax(0, auto) 1fr;
+    row-gap: clamp(8px, 1.5dvh, 16px);
     padding-bottom: clamp(12px, 2dvh, 20px);
   }
+  .summary {
+    --space: clamp(7px, 4dvh - 21px, 19px);
+    --greeting-height: clamp(68px, 22dvh - 74px, 126px);
+    align-self: stretch;
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
   .trail {
+    grid-area: 1 / 2 / 3 / 3;
     align-self: stretch;
     display: grid;
     grid-template-rows: auto auto minmax(0, 1fr);
@@ -273,12 +350,26 @@
   height: auto;
   flex: none;
 }
-.ribbon div {
-  line-height: 1.16;
+.milestoneHeading {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
 }
-.ribbon div span {
+.milestoneLabel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 8px;
   font-weight: 560;
   font-size: 13px;
+  line-height: 1.35;
+}
+.milestoneLabel b {
+  font-size: 12px;
+  font-weight: 650;
+  padding: 2px 9px;
+  border-radius: 20px;
+  background: rgb(255 255 234 / 72%);
 }
 .ribbon h3 {
   font-size: clamp(18px, 1.6vw, 22px);
@@ -394,6 +485,11 @@
     0 6px #d6d4bf,
     inset 0 3px 0 #f5f5e9;
 }
+button[data-preview="true"] .node {
+  background: var(--mint);
+  color: var(--pine);
+  box-shadow: 0 6px #68b7a7, inset 0 3px 0 #ffffff55;
+}
 button[data-done="true"] .node {
   background: var(--teal);
   color: white;
@@ -484,9 +580,34 @@ button[data-done="true"] .node {
     }
   }
 }
+/* Leave room for longer skill names, streaks and lesson titles. */
+@media (min-width: 791px) and (max-height: 940px) {
+  .summary:is(:lang(ta), :lang(ml)) {
+    --space: clamp(6px, 3.5dvh - 18px, 14px);
+    --greeting-height: clamp(64px, 20dvh - 74px, 112px);
+
+    .feature h2 { font-size: clamp(18px, 2.65dvh, 22px); }
+    .feature p { font-size: 14px; }
+    .feature, .panel { padding-inline: 14px; }
+    .actions { gap: 6px; }
+    .actions button { padding: 4px 9px; font-size: 13px; }
+    .greeting h1 { font-size: clamp(21px, 3dvh, 26px); }
+    .switcher { min-height: 36px; }
+    .stats, .stats span { font-size: 13px; gap: 4px; }
+    .stats span { padding-inline: 6px; }
+    .badges p { font-size: 12px; }
+    .medals span { width: 28px; }
+  }
+}
+@media (min-width: 791px) and (max-width: 950px) and (max-height: 750px) {
+  .summary:is(:lang(ta), :lang(ml)) {
+    .panel { padding-block: 9px 5px; }
+    .feature h2 { font-size: 17px; }
+  }
+}
 @media (max-width: 965px) {
   .layout {
-    gap: 17px;
+    column-gap: 17px;
     width: 94%;
     grid-template-columns: minmax(0, 0.95fr) minmax(0, 1.05fr);
   }
@@ -570,6 +691,8 @@ button[data-done="true"] .node {
   .ribbon > svg {
     width: 50px;
   }
+  .milestoneLabel { font-size: 12px; gap: 3px 5px; }
+  .milestoneLabel b { padding-inline: 6px; }
   .ribbon h3 {
     font-size: 17px;
   }
@@ -608,4 +731,52 @@ button[data-done="true"] .node {
   .ribbon > svg {
     width: 39px;
   }
+}
+
+.interview {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  width: 100%;
+  align-items: center;
+  gap: 12px;
+  padding: clamp(10px, 1.6dvh, 16px) clamp(14px, 2vw, 22px);
+  border-radius: 23px;
+  background: var(--pine);
+  color: var(--ivory);
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.interview span:first-child {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  color: var(--ink);
+  background: var(--oat);
+}
+.interview strong { display: block; font-size: 20px; line-height: 1.25; }
+.interview small { display: block; font-size: 14px; font-weight: 520; line-height: 1.35; margin-top: 2px; }
+.interview:disabled {
+  opacity: 1;
+  background: #e5dff7;
+  color: #514863;
+  cursor: not-allowed;
+}
+.interview:disabled span:first-child { background: var(--ivory); color: inherit; }
+.interview:enabled:hover { background: #245e55; }
+@media (max-width: 790px) {
+  .interview {
+    position: sticky;
+    top: 6px;
+    z-index: 2;
+    gap: 10px;
+    padding: 10px 14px;
+    border-radius: 19px;
+    box-shadow: 0 3px 0 #211d1914;
+  }
+  .interview strong { font-size: 18px; }
+  .interview small { font-size: 13px; }
+  .interview span:first-child { width: 34px; }
+  .nodes button { scroll-margin-top: 100px; }
 }

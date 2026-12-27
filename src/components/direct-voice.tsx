@@ -13,8 +13,9 @@ import styles from "./direct-voice.module.css";
 type Props = { skill: keyof typeof directCalls };
 
 export function DirectVoice({ skill }: Props) {
+  const { locale } = useLocale();
   const practice = <PracticeSession skill={skill} />;
-  return skill === "communication" ? <PathLocale locale="en">{practice}</PathLocale> : practice;
+  return skill === "communication" ? <PathLocale locale="en" supportLocale={locale}>{practice}</PathLocale> : practice;
 }
 
 function PracticeSession({ skill }: Props) {

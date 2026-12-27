@@ -11,7 +11,7 @@ import { DatabaseSync } from "node:sqlite";
 import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET, POST } from "@/app/api/account/route";
-import { changeAccount, sessionSeconds } from "./local-accounts";
+import { changeAccount, creditAccounts, sessionSeconds } from "./local-accounts";
 
 vi.mock("server-only", () => ({}));
 
@@ -26,7 +26,7 @@ const details = {
   language: "en",
   skill: "communication",
 };
-const profile = { ...details, completed: 0, readyForPractice: false };
+const profile = { ...details, accountId: expect.stringMatching(/^[a-f0-9]{32}$/), completed: 0, readyForPractice: false };
 const password = "fictional local test password";
 const signup = { action: "signup", ...details, password };
 const login = { action: "login", email: profile.email, password };
@@ -82,13 +82,15 @@ describe("local accounts", () => {
       email: "RIA@Example.test ",
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ profile });
+    const signedUp = await res.json();
+    expect(signedUp).toEqual({ profile });
+    expect(signedUp.profile.accountId).toBe(creditAccounts(profile.email)[0]);
     const setCookie = res.headers.get("set-cookie")!;
     expect(setCookie).toMatch(/HttpOnly/i);
     expect(setCookie).toMatch(/SameSite=strict/i);
     expect(setCookie).toMatch(/Path=\/api(?:;|$)/);
     const cookie = setCookie.split(";")[0];
-    expect(await get(cookie).json()).toEqual({ profile });
+    expect(await get(cookie).json()).toEqual(signedUp);
     const file = readFileSync(join(directory, "accounts.sqlite"));
     expect(file.includes(password)).toBe(false);
     expect(file.includes(cookie.split("=")[1])).toBe(false);
@@ -124,6 +126,64 @@ describe("local accounts", () => {
     expect(logout.headers.get("set-cookie")).toContain("Max-Age=0");
     expect(await logout.json()).toEqual({ profile: null });
     expect(await get(next).json()).toEqual({ profile: null });
+  });
+
+  it("persists profile edits for the signed-in learner without changing email or progress", async () => {
+    const first = await post(signup);
+    const cookie = first.headers.get("set-cookie")!.split(";")[0];
+    const otherEmail = "lata@example.test";
+    const second = await post({ ...signup, email: otherEmail });
+    const otherCookie = second.headers.get("set-cookie")!.split(";")[0];
+    const progress = await post({
+      action: "activity",
+      skill: profile.skill,
+      language: profile.language,
+      step: 0,
+      result: "pass",
+    }, cookie);
+    expect(progress.status).toBe(200);
+    const before = (await progress.json()).profile;
+    const changes = { name: "Ria Sen", role: "working", goal: "explore" };
+    const saved = await post({
+      action: "editProfile",
+      ...changes,
+      name: " Ria Sen ",
+    }, cookie);
+    const expected = { profile: { ...before, ...changes } };
+    expect(saved.status).toBe(200);
+    expect(await saved.json()).toEqual(expected);
+    expect(await get(cookie).json()).toEqual(expected);
+    expect(await get(otherCookie).json()).toEqual({
+      profile: { ...profile, email: otherEmail },
+    });
+    await post({ action: "logout" }, cookie);
+    expect(await (await post(login)).json()).toEqual(expected);
+  });
+
+  it("rejects unauthenticated edits, invalid details and changes to protected fields", async () => {
+    const first = await post(signup);
+    const cookie = first.headers.get("set-cookie")!.split(";")[0];
+    const edit = {
+      action: "editProfile",
+      name: "Ria Sen",
+      role: "working",
+      goal: "explore",
+    };
+    expect((await post(edit)).status).toBe(401);
+    for (const invalid of [
+      { name: "  " },
+      { name: "R".repeat(49) },
+      { role: "admin" },
+      { goal: "other" },
+      { email: "other@example.test" },
+      { accountId: "a".repeat(32) },
+      { password: "replacement password" },
+      { skill: "sales" },
+      { completed: 3 },
+    ]) {
+      expect((await post({ ...edit, ...invalid }, cookie)).status).toBe(422);
+    }
+    expect(await get(cookie).json()).toEqual({ profile });
   });
 
   it("uses distinct salts and rejects expired sessions", async () => {

@@ -1,0 +1,46 @@
+.ticket {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  text-align: start;
+  color: var(--ink);
+}
+.meta, .author, .context {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+.meta { justify-content: space-between; }
+.meta strong { font-size: 18px; font-weight: 700; }
+.category { margin-top: 12px; font-weight: 630; }
+.ticket time { font-size: 13px; color: var(--muted); }
+.message {
+  font-size: 16px;
+  line-height: 1.55;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  margin-block: 10px;
+}
+.context span, .state {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+  padding: 5px 10px;
+  background: #f1f0d9;
+  border-radius: 14px;
+  font-size: 13px;
+  line-height: 1.35;
+  font-weight: 550;
+}
+.state { background: #ffe2a2; color: #663e0b; font-weight: 650; }
+.state[data-status=in_progress] { background: #e0ddff; color: #453582; }
+.state[data-status=resolved] { background: var(--mint); color: #104d46; }
+.reply {
+  margin-top: 14px;
+  border-radius: 20px;
+  padding: 16px;
+  background: var(--tint);
+}
+.author { color: var(--pine); font-weight: 680; }
+.reply .message { margin-block: 6px; }

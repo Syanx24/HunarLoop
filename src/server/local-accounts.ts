@@ -2,11 +2,12 @@ import "server-only";
 
 import { createHash, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { mkdirSync } from "node:fs";
-import { dataDirectory } from "./data-directory";
+import { dataDirectory, hosted } from "./data-directory";
+import { isCreditAdmin } from "./admin-access";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { z } from "zod";
-import { activityCount, position, isVoiceStep, milestoneSize } from "@/lib/profile";
+import { activityCount, canOpenActivity, position, isVoiceStep, milestoneSize } from "@/lib/profile";
 import { createJourney, withJourney, recordActivity } from "./progress";
 import {
   allowedLanguages,
@@ -28,18 +29,17 @@ function validTrack({ skill, language }: Pick<Profile, "skill" | "language">) {
   return allowedLanguages[skill].includes(language);
 }
 
-const details = {
+const editableDetails = {
   name: z
     .string()
     .trim()
     .min(1)
     .max(48)
     .regex(/^[^\p{Cc}]+$/u),
-  email,
   role: z.enum(["student", "graduate", "working", "other"]),
   goal: z.enum(["job", "work", "explore"]),
-  ...track,
 };
+const details = { ...editableDetails, email, ...track };
 const profile = z
   .object({
     ...details,
@@ -53,6 +53,7 @@ const action = z.discriminatedUnion("action", [
     .refine(validTrack),
   z.strictObject({ action: z.literal("login"), email, password }),
   z.strictObject({ action: z.literal("logout") }),
+  z.strictObject({ action: z.literal("editProfile"), ...editableDetails }),
   z.strictObject({
     action: z.literal("activity"),
     ...track,
@@ -104,12 +105,19 @@ function openAccounts() {
 
 function migrate(db: DatabaseSync) {
   const version = () => db.prepare("PRAGMA user_version").get()?.user_version;
-  if (version() === 4) return;
+  if (version() === 5) return;
 
   transaction(db, () => {
     // Another tab may have finished upgrading while we acquired the lock.
     const previous = version();
-    if (previous === 4) return;
+    if (previous === 5) return;
+    if (previous !== 4) upgradeJourney(previous);
+    if (!db.prepare("PRAGMA table_info(accounts)").all().some(row => row.name === "blocked"))
+      db.exec("ALTER TABLE accounts ADD COLUMN blocked INTEGER NOT NULL DEFAULT 0 CHECK(blocked IN (0,1))");
+    db.exec("PRAGMA user_version = 5");
+  });
+
+  function upgradeJourney(previous: unknown) {
     if (previous === 2 || previous === 3) return createJourney(db);
     if (previous !== 0 && previous !== 1)
       throw new Error("Unsupported account database version.");
@@ -165,7 +173,7 @@ function migrate(db: DatabaseSync) {
       `);
     }
     createJourney(db);
-  });
+  }
 }
 
 // Bound both request rate and memory use in this single-process local app.
@@ -202,32 +210,99 @@ function digest(token?: string) {
     : null;
 }
 
+// These are server-issued account IDs. A malformed list denies everyone.
+// Membership confers no admin rights and the admin gets no implicit entry.
+function verifiedIds() {
+  const ids = (process.env.HUNARLOOP_VERIFIED_IDS ?? "").split(",").map(id => id.trim());
+  return new Set(ids.every(id => /^[a-f0-9]{32}$/.test(id)) ? ids : []);
+}
+
+// Recheck eligibility before each provider reservation. Even an operation
+// already in flight must stop making new calls when its account is blocked.
+export function verifiedForSpend(id?: string) {
+  if (!hosted()) return true;
+  const allowed = verifiedIds();
+  if (!allowed.size || (id !== undefined && !allowed.has(id))) return false;
+  try {
+    const db = new DatabaseSync(join(dataDirectory(), "accounts.sqlite"), { readOnly: true, timeout: 1500 });
+    try {
+      for (const row of db.prepare("SELECT salt FROM accounts WHERE blocked=0").iterate()) {
+        const candidate = accountId(row.salt);
+        if (id === undefined ? allowed.has(candidate) : candidate === id) return true;
+      }
+    } finally {
+      db.close();
+    }
+  } catch {
+    return false;
+  }
+  return false;
+}
+
 function readProfile(db: DatabaseSync, key: Buffer | null): Profile | null {
   const row = db
     .prepare(
       `
-    SELECT email, name, role, goal, language, skill,
+    SELECT email, name, role, goal, language, skill, salt,
            coalesce(completed, 0) AS completed,
            coalesce(ready_for_practice, 0) AS readyForPractice
     FROM accounts LEFT JOIN lesson_progress USING (email, skill, language)
-    WHERE email = (SELECT email FROM sessions WHERE digest = ? AND expires > ?)
+    WHERE blocked = 0 AND email = (SELECT email FROM sessions WHERE digest = ? AND expires > ?)
   `,
     )
     .get(key, Date.now());
-  return row ? withJourney(db, profile.parse(row)) : null;
+  if (!row) return null;
+  const { salt, ...details } = row;
+  const id = accountId(salt);
+  if (hosted() && !verifiedIds().has(id)) return null;
+  const learner = withJourney(db, { ...profile.parse(details), accountId: id });
+  return isCreditAdmin(id) ? { ...learner, admin: true } : learner;
 }
 
 // Use an opaque identifier derived from a random per-account salt. A new signup
 // cannot impersonate an administrator by entering an unverified email address.
+function accountId(salt: unknown) {
+  if (!(salt instanceof Uint8Array)) throw new Error("Invalid account.");
+  return createHash("sha256").update("hunarloop-wallet:").update(salt).digest("hex").slice(0, 32);
+}
+
 export function creditAccounts(email?: string): string[] {
   const db = openAccounts();
   try {
     const rows = email === undefined
       ? db.prepare("SELECT salt FROM accounts ORDER BY rowid").all()
       : db.prepare("SELECT salt FROM accounts WHERE email = ?").all(email);
-    return rows.map(({salt}) => {
-      if (!(salt instanceof Uint8Array)) throw new Error("Invalid account.");
-      return createHash("sha256").update("hunarloop-wallet:").update(salt).digest("hex").slice(0, 32);
+    return rows.map(({ salt }) => accountId(salt));
+  } finally {
+    db.close();
+  }
+}
+
+// Only the authenticated administrator gets the directory. Never return salts
+// or credential fields to the client.
+export function registeredAccounts() {
+  const db = openAccounts();
+  try {
+    return db.prepare("SELECT salt, name, email, blocked FROM accounts ORDER BY rowid").all()
+      .map(({ salt, name, email, blocked }) => ({
+        id: accountId(salt), name: String(name), email: String(email), blocked: blocked === 1,
+      }));
+  } finally {
+    db.close();
+  }
+}
+
+export function setAccountBlocked(id: string, blocked: boolean) {
+  const db = openAccounts();
+  try {
+    return transaction(db, () => {
+      const account = db.prepare("SELECT salt, email FROM accounts").all()
+        .find(row => accountId(row.salt) === id);
+      if (!account) return false;
+      db.prepare("UPDATE accounts SET blocked = ? WHERE email = ?")
+        .run(Number(blocked), account.email);
+      if (blocked) db.prepare("DELETE FROM sessions WHERE email = ?").run(account.email);
+      return true;
     });
   } finally {
     db.close();
@@ -269,6 +344,8 @@ export async function changeAccount(
   if (!parsed.success)
     throw new AccountError(422, "Check your details and try again.");
   const input = parsed.data;
+  if (hosted() && input.action === "signup")
+    throw new AccountError(403, "Only pre-approved accounts can sign in.");
   const oldKey = digest(token);
   const db = openAccounts();
   try {
@@ -280,6 +357,12 @@ export async function changeAccount(
       return transaction(db, () => {
         const current = readProfile(db, oldKey);
         if (!current) throw new AccountError(401, "Please sign in again.");
+        if (input.action === "editProfile") {
+          db.prepare(
+            "UPDATE accounts SET name = ?, role = ?, goal = ? WHERE email = ?",
+          ).run(input.name, input.role, input.goal, current.email);
+          return { profile: readProfile(db, oldKey) };
+        }
         const { skill } = input;
         if (input.action === "update") {
           const language = input.language ?? current.language;
@@ -297,13 +380,16 @@ export async function changeAccount(
             "Your learning path changed. Reload and try again.",
           );
         if (input.action === "activity") {
-          if (input.step > position(current))
+          if (!canOpenActivity(current, input.step))
             throw new AccountError(409, "Complete the previous activity first.");
           if (input.result === "skip") {
             if (input.score !== undefined || (input.step % milestoneSize !== 2 && !isVoiceStep(skill, input.step)))
               throw new AccountError(422, "Only optional audio and live activities can be skipped.");
             if (input.step < position(current)) return { profile: current };
           }
+          // An admin can test ahead. Recording a future step would advance the
+          // sequential cursor and award every intervening activity and badge.
+          if (input.step > position(current)) return { profile: current };
           recordActivity(db, current, input);
           return { profile: readProfile(db, oldKey) };
         }
@@ -348,7 +434,8 @@ export async function changeAccount(
     if (
       input.action === "login" &&
       (!(existing?.password_hash instanceof Uint8Array) ||
-        !timingSafeEqual(key, existing.password_hash))
+        !timingSafeEqual(key, existing.password_hash) ||
+        (hosted() && !verifiedIds().has(accountId(salt))))
     )
       throw new AccountError(401, "Incorrect email or password.");
 
@@ -379,6 +466,11 @@ export async function changeAccount(
             "This email already has a local account. Sign in instead.",
           );
       }
+      // Check after password verification and under the same lock as session
+      // creation so a concurrent block cannot leave a fresh session behind.
+      if (input.action === "login" &&
+          db.prepare("SELECT 1 FROM accounts WHERE email = ? AND blocked = 1").get(input.email))
+        throw new AccountError(403, "This account is blocked. Contact the administrator.");
       db.prepare("DELETE FROM sessions WHERE digest = ? OR expires <= ?").run(
         oldKey,
         now,

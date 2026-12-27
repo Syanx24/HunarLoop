@@ -1,11 +1,36 @@
 import { randomUUID } from "node:crypto";
 import { expect, test } from "@playwright/test";
+import { aboutText } from "../src/lib/about";
+import { aboutStory } from "../src/lib/about-story";
 import { spokenLanguages } from "../src/lib/profile";
 import { htmlLanguage, nativeNames } from "../src/lib/languages";
 import { translate } from "../src/lib/interface-copy";
 import { salesLesson } from "../src/lib/sales";
 import { miniCopy } from "../src/lib/mini-copy";
 import { seedSteps } from "./activity-flow";
+
+test("About follows the landing language while the team stays in English", async ({ page }) => {
+  await page.goto("/");
+  const dialog = page.getByRole("dialog");
+  const team = dialog.locator('section[aria-labelledby="team-heading"]');
+  for (const locale of spokenLanguages) {
+    await page.locator("[data-app-language]").selectOption(locale);
+    await page.locator('[data-nav="about"]').click();
+    const story = aboutStory[locale];
+    await expect(dialog).toHaveAttribute("lang", htmlLanguage(locale));
+    await expect(dialog.locator("#about-name")).toHaveText(story.brand);
+    await expect(dialog.locator("#about-heading")).toHaveText(story.heading);
+    await expect(dialog.locator("#sarvam-heading")).toHaveText(story.sarvam);
+    await expect(dialog.locator("section > p")).toHaveText([story.mission, story.practice]);
+    await expect(dialog.locator("dt")).toHaveText(Object.values(story.productNames));
+    await expect(dialog.locator("dd")).toHaveText([story.listen, story.speak, story.respond, story.prism]);
+    await expect(team).toHaveAttribute("lang", "en");
+    await expect(team.locator("h2")).toHaveText("Meet the team");
+    await expect(team).toContainText(aboutText.en.course);
+    await dialog.getByRole("button", { name: aboutText[locale].close, exact: true }).click();
+    await expect(dialog).toHaveCount(0);
+  }
+});
 
 test("switching between the ten app languages preserves a learner's track", async ({page}, info) => {
   test.setTimeout(120_000);
@@ -47,7 +72,7 @@ test("switching between the ten app languages preserves a learner's track", asyn
   await expect(page.locator(".path-intro img")).toHaveAttribute("src", "/ride.svg");
   await expect(page.locator(".path-title")).toContainText("C++");
   await expect(picker).toHaveCount(0);
-  const settings = page.locator(".path-title button");
+  const settings = page.locator(".path-title button.display-language");
   async function changeDisplay(code: typeof spokenLanguages[number]) {
     await settings.click();
     await expect(page.locator('.schedule-dsa input[value="cpp"]')).toBeChecked();
@@ -87,7 +112,7 @@ test("Sales uses one saved language for the path, matching exercise and feedback
   });
   await expect(signup).toBeOK();
   await page.goto("/learn");
-  const settings = page.locator(".path-title button");
+  const settings = page.locator(".path-title button.display-language");
   const grid = page.locator(".schedule-sales");
   const current = page.locator('[aria-current="step"] > span:first-child');
   async function checkNode() {

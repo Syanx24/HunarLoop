@@ -1,6 +1,6 @@
 // Check the container and PCM layout before spending a speech request.
 // Support optional WAV metadata chunks in addition to the browser's 44-byte header.
-export function validRecording(buffer: ArrayBuffer) {
+export function validRecording(buffer: ArrayBuffer, seconds = 20) {
   if (buffer.byteLength < 44 || buffer.byteLength > 2 * 1024 * 1024)
     return false;
   const data = Buffer.from(buffer);
@@ -32,7 +32,7 @@ export function validRecording(buffer: ArrayBuffer) {
         return false;
       format = true;
     } else if (tag(i) === "data") {
-      if (!format || samples || size < 3200 || size > 640000 || size % 2)
+      if (!format || samples || size < 3200 || size > 32_000 * seconds || size % 2)
         return false;
       samples = true;
     }

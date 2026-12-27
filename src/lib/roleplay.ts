@@ -1,10 +1,25 @@
-import type { SpokenLanguage } from "./profile";
+import type { Skill, SpokenLanguage, TrackLanguage } from "./profile";
+
+// The synchronous speech endpoint accepts at most 30 seconds per upload.
+export const callSeconds = { voice: 20, interview: 30 } as const;
+export const answerLength = { voice: 1000, interview: 1500 } as const;
 
 export type RolePath = {
   skill: "communication" | "sales";
   language: SpokenLanguage;
   lesson: number;
+  interview?: never;
 };
+
+export type InterviewPath = {
+  skill: Skill;
+  language: SpokenLanguage;
+  // The selected track (e.g. C++) is separate from the spoken language.
+  interview: TrackLanguage;
+  lesson?: never;
+};
+
+export type CallPath = RolePath | InterviewPath;
 
 // Use the same three-turn scenarios and audio cache as milestone one.
 export const directCalls = {
@@ -23,7 +38,7 @@ export type RoleCriterion = {
 };
 
 export function practicePartner(lesson: number) {
-  return lesson === 2 || lesson === 3 ? "Arjun" : "Aditi";
+  return lesson === 2 || lesson === 3 ? "Sayan" : "Parthi";
 }
 
 export type RoleState = {
@@ -37,6 +52,7 @@ export type RoleState = {
   report?: {
     score: number;
     liveTurns?: number;
+    previousScore?: number;
     coaching?: string;
     criteria: RoleCriterion[];
     improved: string;

@@ -27,6 +27,36 @@ async function checkWidth(page: Page) {
     .toBeLessThanOrEqual(page.viewportSize()!.width);
 }
 
+test("low balances explain the three-credit minimum without opening a paid call", async ({ page }) => {
+  let spendable = 2;
+  let starts = 0;
+  await page.route("**/api/account/credits", route => route.fulfill({
+    json: { id: "test-only", wallet: { enabled: true, balance: 3, spendable, remaining: 10, pending: null } },
+  }));
+  await page.route("**/api/practice/roleplay", route => {
+    starts++;
+    return route.abort();
+  });
+  await page.goto("/practice/communication");
+  const start = page.locator("[data-role-live]");
+  for (const amount of [2, 1, 0]) {
+    spendable = amount;
+    await page.evaluate(() => window.dispatchEvent(new Event("hunarloop:wallet")));
+    await expect(start).toHaveAccessibleDescription(new RegExp("Available · " + amount));
+    await expect(start).toBeDisabled();
+    await start.press("Enter");
+    await expect(page.getByRole("alert")).toContainText("Insufficient balance. You need 3 LoopCredits");
+    await expect(page.locator("[data-role-guided]")).toBeEnabled();
+    await expect(page.getByRole("button", { name: "Request credits" })).toBeEnabled();
+  }
+  spendable = 3;
+  await page.evaluate(() => window.dispatchEvent(new Event("hunarloop:wallet")));
+  await expect(start).toBeEnabled();
+  await expect(page.getByRole("button", { name: "Request credits" })).toHaveCount(0);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  expect(starts).toBe(0);
+});
+
 async function practise(page: Page, skill: Skill) {
   const language = calls[skill];
   await page.goto("/practice/" + skill);
@@ -88,7 +118,7 @@ for (const skill of ["communication", "sales"] as const) {
     });
     await page.goto("/practice/" + skill);
     const scene = page.locator("[data-roleplay]");
-    await expect(scene.getByRole("button", { name: "Start call · 3 LoopCredits" })).toBeEnabled();
+    await expect(scene.getByRole("button", { name: "Start call · 1 LoopCredit per question" })).toBeEnabled();
     await page.screenshot({ path: info.outputPath(skill + ".png"), fullPage: true });
     await scene.getByRole("button", { name: "Start call" }).click();
     await expect(scene).toHaveAttribute("data-stage", "ready");
@@ -125,4 +155,51 @@ test("direct practice preserves the signed-in learner's course, progress and XP"
     await practise(page, skill);
     expect(await profile(page)).toEqual(before);
   }
+});
+
+test("request credits from a blocked call, keep the pending request and unlock after approval", async ({ page }) => {
+  let pending: { amount: number; requestId: string; expiresAt: number } | null = null;
+  let balance = 1;
+  let requests = 0;
+  let starts = 0;
+  await page.route("**/api/account/credits", async route => {
+    if (route.request().method() === "POST") {
+      const { amount, requestId } = route.request().postDataJSON();
+      expect(amount).toBe(3);
+      expect(requestId).toEqual(expect.any(String));
+      requests++;
+      pending = { amount, requestId, expiresAt: Date.now() + 86_400_000 };
+    }
+    await route.fulfill({ json: {
+      id: "test-only", wallet: { balance, spendable: balance, remaining: balance === 1 ? 4 : 1, pending, enabled: true },
+    } });
+  });
+  await page.route("**/api/practice/roleplay", route => { starts++; return route.abort(); });
+  await page.goto("/practice/sales");
+  const start = page.locator("[data-role-live]");
+  const request = page.getByRole("button", { name: "Request credits" });
+  await request.click();
+  const amount = page.getByRole("combobox", { name: "Credits to request" });
+  await expect(amount.locator("option")).toHaveCount(4);
+  await amount.selectOption("3");
+  await page.getByRole("button", { name: "Send request" }).click();
+  const toast = page.locator('[data-credit-toast="sent"]');
+  await expect(toast).toContainText("within 24 hours");
+  await toast.getByRole("button", { name: "Close" }).click();
+  await expect(page.locator("[data-credit-pending]")).toContainText("3 LoopCredits");
+  await expect(request).toHaveCount(0);
+  await expect(start).toBeDisabled();
+  await expect(page.locator("[data-role-guided]")).toBeEnabled();
+  await checkWidth(page);
+  await page.reload();
+  await expect(page.locator("[data-credit-pending]")).toBeVisible();
+  balance = 4;
+  pending = null;
+  await page.evaluate(() => window.dispatchEvent(new Event("focus")));
+  await expect(start).toBeEnabled();
+  await expect(page.locator("[data-credit-pending]")).toHaveCount(0);
+  await expect(request).toHaveCount(0);
+  await expect(page).toHaveURL(/\/practice\/sales$/);
+  expect(requests).toBe(1);
+  expect(starts).toBe(0);
 });

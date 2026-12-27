@@ -111,7 +111,7 @@
     background-color: #fffef7;
     box-shadow: 0 0 0 4px #3884772b;
   }
-  :is(a, button, summary, .language, label:has(input[type="radio"])):where(:not(.round-back, .back-link)) {
+  :is(a, button, summary, .language, label:has(input[type="radio"])):where(:not(.round-back, .back-link, [data-skill-guide])) {
     transition:
       translate 0.3s var(--spring),
       scale 0.27s var(--spring),
@@ -129,11 +129,11 @@
     a[href]:not(.logo, .site-bar nav a),
     summary,
     label:has(input[type="radio"]:enabled)
-  ):active:where(:not(.round-back, .back-link)) {
+  ):active:where(:not(.round-back, .back-link, [data-skill-guide])) {
     scale: 0.965;
     transition-duration: 75ms;
   }
-  :is(button:enabled, a:not(.logo, .site-bar nav a), summary):focus-visible:where(:not(.round-back, .back-link)) {
+  :is(button:enabled, a:not(.logo, .site-bar nav a), summary):focus-visible:where(:not(.round-back, .back-link, [data-skill-guide])) {
     translate: 0 -2px;
   }
   :is(
@@ -141,7 +141,6 @@
       .pill,
       .example,
       .advance,
-      .demo-link,
       .roadmap button,
       .card-arrow,
       button.filled,
@@ -170,7 +169,6 @@
   @media (hover: hover) and (pointer: fine) {
     :is(
       .nav-link:where(:not(.back-link)),
-      .demo-link,
       .journey footer a:not(.logo),
       .button.icon,
       .roadmap button:enabled,
@@ -197,8 +195,7 @@
       scale: 1.13;
       rotate: 6deg;
     }
-    .demo-link:hover svg,
-    .path-title button:hover svg {
+    .path-title > button:hover svg {
       rotate: 12deg;
       scale: 1.1;
     }

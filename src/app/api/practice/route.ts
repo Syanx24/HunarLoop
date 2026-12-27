@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
 import type { NextRequest } from "next/server";
-import { headers, local } from "@/server/local-request";
+import { guard, headers, readForm, readJson } from "@/server/local-request";
 import { creditUser } from "@/server/credit-user";
 import { beginDebit, requireDebit, finishDebit, reverseDebit, CreditError } from "@/server/credits";
 import { withSpend } from "@/server/meter";
@@ -52,9 +52,7 @@ const error = (message: string, status: number) =>
   Response.json({ error: message }, { status, headers });
 
 export function GET(req: NextRequest) {
-  return local(req)
-    ? Response.json({ live: configured() }, { headers })
-    : error("Local access only.", 403);
+  return guard(req, "evaluation") ?? Response.json({ live: configured() }, { headers });
 }
 
 function failure(e: unknown): Payload {
@@ -89,7 +87,8 @@ function failure(e: unknown): Payload {
 }
 
 export async function POST(req: NextRequest) {
-  if (!local(req)) return error("Local access only.", 403);
+  const denied = guard(req, "evaluation");
+  if (denied) return denied;
   let userId: string | null;
   try {
     userId = creditUser(req);
@@ -121,7 +120,9 @@ export async function POST(req: NextRequest) {
   let fingerprint: string;
   try {
     if (form) {
-      const input = await req.formData();
+      const input = await readForm(req, max);
+      if (Array.from(input.keys()).some(field => !["language", "file"].includes(field)))
+        return error("Unexpected field.", 400);
       const file = input.get("file");
       lang = language.parse(input.get("language"));
       if (
@@ -143,7 +144,7 @@ export async function POST(req: NextRequest) {
         data: { text: await transcribe(file, lang) },
       });
     } else {
-      const input = action.parse(await req.json());
+      const input = action.parse(await readJson(req, max));
       const current = attempts.get(attemptId);
       lang = input.language;
       fingerprint = createHash("sha256").update(JSON.stringify(input)).digest("hex");

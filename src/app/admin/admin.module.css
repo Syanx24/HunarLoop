@@ -33,9 +33,86 @@
 .accounts button[aria-pressed=true] {background:var(--pine); color:var(--ivory)}
 .page code {font-size:13px; text-align:left; overflow-wrap:anywhere; min-width:0}
 .details button {margin:12px 0}
+.page input[type="search"] {width:min(100%, 380px)}
+.identity {display:grid; gap:2px; min-width:0; text-align:left; line-height:1.35}
+.identity strong {font-size:1.06em; font-weight:680}
+.identity [dir="ltr"] {font-weight:450; font-size:.94em}
+.identity .blocked, .identity .admin {
+  justify-self:start;
+  margin-top:4px;
+  font-size:.8em;
+  font-weight:650;
+  padding:3px 9px;
+  border-radius:18px;
+  background:#ffdfe6;
+  color:#88213b;
+}
+.identity .admin {background:#afe5d7; color:#104c43}
+.page .restore {background:var(--pine)}
+.requester {min-width:0; flex:1 1 280px}
+.requester b {margin-top:10px}
+.accounts button b {flex:none}
+.details code {display:block; margin:5px 0 12px}
 @media(max-width:740px){
   .split {grid-template-columns:1fr; gap:0}
   .page .metrics {grid-template-columns:1fr 1fr; gap:9px}
   .metrics div {padding:13px 15px; border-radius:20px}
   .page {font-size:14px}
+}
+.adminUsage {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 330px), 1fr));
+  gap: clamp(16px, 4vw, 40px);
+}
+.adminUsage details > ol {
+  max-height: 280px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+.adminUsage .line:last-child { color: var(--pine); border: 0; }
+.adminUsage summary { cursor: pointer; color: var(--pine); font-weight: 600; margin-top: 14px; }
+.creditStats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 16px 0 8px;
+}
+.creditStats span { padding: 12px; background: var(--tint); border-radius: 16px; font-size: 14px; }
+.creditStats span:nth-child(2) { background: #dedbff; }
+.creditStats span:nth-child(3) { background: #ffe1a0; }
+.creditStats strong { display: block; font-size: 24px; }
+.requests {
+  list-style: none;
+  display: grid;
+  gap: 10px;
+  padding: 0;
+  margin: 14px 0 0;
+}
+.requests li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  background: #f0eedf;
+  border-radius: 18px;
+  padding: 16px;
+}
+.requests small,
+.requests code {
+  display: block;
+  margin-top: 5px;
+}
+.decisions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.decisions button:first-child {
+  background: var(--pine);
+}
+.decisions button:last-child {
+  color: var(--ink);
+  background: var(--ivory);
 }

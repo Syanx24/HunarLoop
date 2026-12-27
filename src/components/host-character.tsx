@@ -4,7 +4,7 @@ import { useMouth } from "./use-mouth";
 import s from "./host-character.module.css";
 
 type Props = {
-  name: "Parthi" | "Sayan" | RoleState["partner"];
+  name: RoleState["partner"];
   audio?: RefObject<HTMLAudioElement | null>;
   waving?: boolean;
   speaking?: boolean;
@@ -114,7 +114,7 @@ function Sayan(face: Face) {
 }
 
 export function HostCharacter({ name, audio, speaking = false, listening = false, mood, waving }: Props) {
-  const Character = name === "Sayan" || name === "Arjun" ? Sayan : Parthi;
+  const Character = name === "Sayan" ? Sayan : Parthi;
   return (
     <svg viewBox="0 0 148 184" aria-hidden="true" focusable="false" fill="none"
       className={s.character} data-host={name} data-hat={Character === Sayan || undefined} data-speaking={speaking} data-waving={waving}

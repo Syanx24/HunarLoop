@@ -16,6 +16,7 @@ import { demoCopy } from "@/lib/demo-copy";
 import { htmlLanguage } from "@/lib/languages";
 import { useLocale } from "./locale";
 import { refreshCredits } from "./use-credits";
+import { SupportButton } from "./support";
 import { Button } from "./ui/button";
 
 const bars = [
@@ -181,7 +182,7 @@ export function Recorder({
             disabled={sending}
             placeholder={
               language === "en"
-                ? "What would you say to Aditi?"
+                ? "What would you say to Parthi?"
                 : demoCopy(language)("What would you say?")
             }
           />
@@ -261,6 +262,8 @@ export function Recorder({
       {error && (
         <p role="alert" className="error">
           {error}
+          <SupportButton variant="issue" category="voice" allowGuest language={language}
+            context={{ context: "direct", errorCode: "feedback" }} />
         </p>
       )}
     </div>

@@ -1,5 +1,6 @@
+import { callSeconds } from "./roleplay";
+
 const RATE = 16_000;
-const MAX_SECONDS = 20;
 
 export interface Capture {
   stop(): Promise<Blob>;
@@ -51,7 +52,7 @@ function interrupted() {
 
 // decodeAudioData resamples the browser’s native container (e.g. MP4 or WebM)
 // to the offline context rate. No browser-specific codec goes to the server.
-async function encodeWav(recording: Blob, trim: boolean): Promise<Blob> {
+async function encodeWav(recording: Blob, trim: boolean, seconds: number): Promise<Blob> {
   if (!recording.size)
     throw new CaptureError("empty", "No audio captured. Please record again.");
   const decoder = new OfflineAudioContext(1, 1, RATE);
@@ -64,7 +65,7 @@ async function encodeWav(recording: Blob, trim: boolean): Promise<Blob> {
   }
 
   // A background tab can delay the timer. Cap the actual payload as well.
-  let count = Math.min(audio.length, RATE * MAX_SECONDS);
+  let count = Math.min(audio.length, RATE * seconds);
   const channels = Array.from({ length: audio.numberOfChannels }, (_, i) =>
     audio.getChannelData(i),
   );
@@ -219,6 +220,7 @@ export async function startCapture(
   onLimit: () => void,
   onError: (error: Error) => void,
   input?: CallInput,
+  seconds: number = callSeconds.voice,
 ): Promise<Capture> {
   const meter = input ? input.meter : createMeter();
   let stream: MediaStream;
@@ -314,7 +316,7 @@ export async function startCapture(
     if (state !== "stopping") return onEnded();
     const recording = new Blob(chunks, { type: recorder.mimeType });
     chunks.length = 0;
-    void encodeWav(recording, !!input).then(
+    void encodeWav(recording, !!input, seconds).then(
       (wav) => finish(wav),
       (error: unknown) =>
         finish(
@@ -340,7 +342,7 @@ export async function startCapture(
     // Close the microphone even if the UI disappeared or its callback throws.
     stop();
     onLimit();
-  }, MAX_SECONDS * 1000);
+  }, seconds * 1000);
 
   return {
     stop,

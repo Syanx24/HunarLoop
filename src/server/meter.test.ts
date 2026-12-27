@@ -59,5 +59,5 @@ it("accounts for input-only Prism and rounded speech, preserving costs on failur
   expect(reserved).toBeGreaterThan(0.02);
   reverseDebit(context.userId,context.requestId);
   expect(spend()).toBe(reserved);
-  expect(creditReport(["demo"]).available).toBe(6);
+  expect(creditReport(["demo"]).available).toBe(20);
 });

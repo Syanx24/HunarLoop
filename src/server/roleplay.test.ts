@@ -76,11 +76,11 @@ it("provides six complete three-turn conversations per path, no paid calls for s
         let state = startRole("A", path);
         const s = findRole("A", path, state.id);
         expect(state.live).toBe(false);
-        expect(state.partner).toBe([2, 3].includes(lesson) ? "Arjun" : "Aditi");
-        if (skill === "sales" && state.partner === "Arjun") {
+        expect(state.partner).toBe([2, 3].includes(lesson) ? "Sayan" : "Parthi");
+        if (skill === "sales" && state.partner === "Sayan") {
           expect(state.goal).toContain({
-            en: "Arjun", hinglish: "अर्जुन", hi: "अर्जुन", bn: "অর্জুন", ta: "அர்ஜுன",
-            te: "అర్జున్", mr: "अर्जुन", gu: "અર્જુન", kn: "ಅರ್ಜುನ್", ml: "അർജു",
+            en: "Sayan", hinglish: "सायन", hi: "सायन", bn: "সায়ন", ta: "சாயன",
+            te: "సాయన్", mr: "सायन", gu: "સાયન", kn: "ಸಾಯನ್", ml: lesson === 2 ? "സായന്റെ" : "സായൻ",
           }[language]);
         }
         for (let turn = 0; turn < 3; turn++) {
@@ -161,7 +161,7 @@ it("includes prior turns in the model request and discards invented evidence", a
   expect(provider).toHaveBeenCalledTimes(1);
   const next = await reply(session, 1, "No idea.");
   expect(next.live).toBe(false);
-  expect(wallet("learner").balance).toBe(6);
+  expect(wallet("learner")).toMatchObject({ balance: 19, consumed: 1 });
   expect(creditReport(["learner"]).spentToday).toBeGreaterThan(0);
   expect(next.mood).toBe("skeptical");
   const sent = JSON.parse(String(provider.mock.calls[1][1]?.body));
@@ -194,16 +194,19 @@ it("keeps the learner's project facts separate from examples and coaches on the 
   let state = initial;
   for (const [turn, answer] of responses.entries()) {
     state = await reply(session, turn, answer);
+    const current = wallet("learner");
+    expect(current).toMatchObject({ balance: 19 - turn, consumed: turn + 1 });
+    expect(current.history[0]).toMatchObject({ kind: "voice", question: turn + 1, delta: -1 });
     const input = JSON.parse(String(provider.mock.calls[turn][1]?.body));
     expect(input.messages[1].content).not.toMatch(/five students|library study slots/i);
     expect(JSON.parse(input.messages[1].content)).toHaveProperty("objective");
     expect(state.turns.at(-1)?.prompt).not.toContain("instead of five");
   }
   expect(provider).toHaveBeenCalledTimes(3);
-  expect(wallet("learner")).toMatchObject({ balance: 3, consumed: 3 });
+  expect(wallet("learner")).toMatchObject({ balance: 17, consumed: 3 });
   expect(await reply(session, 2, responses[2])).toEqual(state);
   expect(provider).toHaveBeenCalledTimes(3);
-  expect(wallet("learner").balance).toBe(3);
+  expect(wallet("learner").balance).toBe(17);
   expect(state.report).toMatchObject({ liveTurns: 3, coaching: coach });
   expect(state.report?.improved).toContain("[metric]");
   expect(JSON.stringify(state.report)).not.toMatch(/five students|library study slots/i);
@@ -231,10 +234,11 @@ it("answers a Bengali discovery question directly, even when the model misreads 
   expect(second.mood).toBe("interested");
   const last = await reply(session, 2, second.samples[0], true);
   expect(last.report?.liveTurns).toBe(2);
+  expect(wallet("learner")).toMatchObject({ balance: 18, consumed: 2 });
   expect(last.report?.score).toBe(100);
 });
 
-it("requires explicit consent and returns an abandoned hold while retaining the provider estimate", async () => {
+it("does not bill a question for playing or repeating its prompt and retains provider spend", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   const start = { kind: "start", live: true, requestId: randomUUID() };
   expect((await post({ ...start, requestId: undefined })).status).toBe(400);
@@ -243,7 +247,7 @@ it("requires explicit consent and returns an abandoned hold while retaining the 
   const state = await first.json();
   expect(state.live).toBe(true);
   expect(await retry.json()).toEqual(state);
-  expect(wallet("learner").balance).toBe(3);
+  expect(wallet("learner").balance).toBe(20);
   expect(provider).not.toHaveBeenCalled();
   provider.mockResolvedValueOnce(Response.json({ audios: [wav(24_000).toString("base64")] }));
   const replay = { kind: "voice", id: state.id, turn: 0 };
@@ -251,7 +255,7 @@ it("requires explicit consent and returns an abandoned hold while retaining the 
   expect((await post(replay)).status).toBe(200);
   expect(provider).toHaveBeenCalledTimes(1);
   expect((await post({ kind: "end", id: state.id })).status).toBe(200);
-  expect(wallet("learner").balance).toBe(6);
+  expect(wallet("learner").balance).toBe(20);
   expect(creditReport(["learner"]).spentToday).toBeGreaterThan(0);
   expect((await post(replay)).status).toBe(410);
   expect((await post(start)).status).toBe(409);
@@ -264,7 +268,7 @@ it("free calls stay local with a configured key, even with crafted actions or a 
   configureCredits(false, 100);
   const stopped = await post({ kind: "reply", id: paid.id, turn: 0, text: "What is your budget?" });
   expect(await stopped.json()).toMatchObject({ live: false });
-  expect(wallet("learner").balance).toBe(6);
+  expect(wallet("learner").balance).toBe(20);
   expect((await post({ ...start, requestId: randomUUID() })).status).toBe(403);
   configureCredits(true, 100);
   const state = await (await post({ kind: "start", live: false })).json();
@@ -273,7 +277,7 @@ it("free calls stay local with a configured key, even with crafted actions or a 
   const response = await post({ kind: "reply", id: state.id, turn: 0, text: "A custom answer." });
   expect(await response.json()).toMatchObject({ live: false });
   expect(provider).not.toHaveBeenCalled();
-  expect(wallet("learner").balance).toBe(6);
+  expect(wallet("learner").balance).toBe(20);
 });
 
 it("only permits guided guest previews and requires a fresh signed-in direct call", async () => {
@@ -299,10 +303,10 @@ it("only permits guided guest previews and requires a fresh signed-in direct cal
   const signed = await direct(start, signedIn);
   expect(signed.ok).toBe(true);
   const id = (await signed.json()).id;
-  expect(wallet("learner").balance).toBe(3);
+  expect(wallet("learner").balance).toBe(20);
   expect((await direct({ kind: "end", id }, cookie)).status).toBe(410);
   expect((await direct({ kind: "end", id }, signedIn)).status).toBe(200);
-  expect(wallet("learner").balance).toBe(6);
+  expect(wallet("learner").balance).toBe(20);
   expect(provider).not.toHaveBeenCalled();
 });
 
@@ -355,4 +359,51 @@ it("shares only authored voice prompts and accepts valid short microphone audio"
   const stt = provider.mock.calls[1][1]?.body as FormData;
   expect(stt.get("language_code")).toBe("bn-IN");
   expect(stt.get("model")).toBe("saaras:v4");
+  expect(wallet("learner")).toMatchObject({ balance: 20, consumed: 0 });
+});
+
+function successfulMark(text: string) {
+  const content = JSON.stringify({
+    clarity: true, grammar: true, empathy: true, problemSolving: true,
+    relevance: true, accuracy: true, quote: text, reaction: "",
+  });
+  return Response.json({ choices: [{ message: { content } }] });
+}
+
+it.each([1, 2])("keeps exactly %i live charges on hang-up, including a repeated reply", async count => {
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  const start = { kind: "start", live: true, requestId: randomUUID() };
+  const { id } = await (await post(start)).json();
+  const texts = ["আপনার দোকানের মাসে কতটা অর্ডার হয়?", "গ্রাহকের সংখ্যা কত হবে বলবেন?"];
+  for (let turn = 0; turn < count; turn++) {
+    const text = texts[turn];
+    provider.mockResolvedValueOnce(successfulMark(text));
+    const input = { kind: "reply", id, turn, text };
+    const [first, retry] = await Promise.all([post(input), post(input)]);
+    expect(await first.json()).toMatchObject({ live: true });
+    expect(await retry.json()).toMatchObject({ live: true });
+  }
+  expect((await post({ kind: "end", id })).status).toBe(200);
+  expect(wallet("learner")).toMatchObject({ balance: 20 - count, consumed: count });
+  const history = wallet("learner").history.filter(item => item.kind === "voice");
+  expect(history.map(item => item.question)).toEqual(count === 1 ? [1] : [2, 1]);
+  expect(history.every(item => item.delta === -1)).toBe(true);
+  expect(provider).toHaveBeenCalledTimes(count);
+  expect((await post(start)).status).toBe(409);
+});
+
+it("settles exactly one successful answer when the learner hangs up during processing", async () => {
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  const { id } = await (await post({ kind: "start", live: true, requestId: randomUUID() })).json();
+  const text = "আপনার দোকানের মাসে কতটা অর্ডার হয়?";
+  const waiting = Promise.withResolvers<Response>();
+  provider.mockReturnValueOnce(waiting.promise);
+  const result = post({ kind: "reply", id, turn: 0, text });
+  await vi.waitFor(() => expect(provider).toHaveBeenCalledOnce());
+  const ending = post({ kind: "end", id });
+  await vi.waitFor(() => expect(() => findRole("A", base, id)).toThrow());
+  waiting.resolve(successfulMark(text));
+  expect((await result).status).toBe(410);
+  expect((await ending).status).toBe(200);
+  expect(wallet("learner")).toMatchObject({ balance: 19, consumed: 1 });
 });

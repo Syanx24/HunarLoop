@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, LogOut } from "lucide-react";
+import { ArrowLeft, ArrowRight } from "lucide-react";
 import { LoadingScreen } from "./loop-mark";
-import { activityCount, milestoneSize, position, progressStats, spokenLanguages, treasureXP, type Profile, type Skill, type SpokenLanguage } from "@/lib/profile";
+import { interviewLabels } from "@/lib/interview-copy";
+import { activityCount, canOpenActivity, interviewUnlocked, milestoneSize, position, progressStats, spokenLanguages, treasureXP, type Profile, type Skill, type SpokenLanguage } from "@/lib/profile";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
 import { Roadmap, isVoice } from "./roadmap";
@@ -24,9 +25,10 @@ import { MiniActivity } from "./mini-activity";
 import { Companion } from "./companion";
 import { Technical } from "./technical";
 import { Communication } from "./communication";
+import { SupportButton } from "./support";
 import { Sales } from "./sales";
 
-type View = "path" | "skill" | "settings" | "activity" | "reward";
+type View = "path" | "skill" | "settings" | "activity" | "reward" | "interview";
 
 function EditPath({
   profile,
@@ -109,6 +111,7 @@ function EditPath({
           {error && (
             <p role="alert" className="form-alert">
               {error}
+              <SupportButton variant="issue" category="lesson" context={{ errorCode: "progress_save" }} />
             </p>
           )}
           <button
@@ -146,6 +149,7 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
   if (!profile) return (
     <main className="flow-main">
       <p role="status">{t("Please try again.")}</p>
+      <SupportButton variant="issue" category="lesson" allowGuest context={{ errorCode: "lesson_load" }} />
       <button className="pill" onClick={() => window.location.reload()}>{t("Try again")}</button>
     </main>
   );
@@ -155,7 +159,7 @@ export function LearningPath({ preferred }: { preferred?: Skill }) {
     ? "en"
     : spokenLanguages.find((code) => code === profile.language) ?? locale;
   return (
-    <PathLocale locale={pathLocale}>
+    <PathLocale locale={pathLocale} supportLocale={profile.skill === "communication" ? locale : pathLocale}>
       <LoadedPath profile={profile} setProfile={setProfile} preferred={preferred} />
     </PathLocale>
   );
@@ -197,12 +201,15 @@ function LoadedPath({ profile, setProfile, preferred }: {
       if (next) open(next);
       return true;
     } catch (reason) {
+      // Keep profile edit errors in the dialog alongside the unsaved draft.
+      if (action.action === "editProfile") return false;
       setError(reason instanceof Error ? reason.message : "Please try again.");
       return false;
     } finally {
       setBusy(false);
     }
   }
+  const logout = () => void save({ action: "logout" });
   const warning = error && (locale === "en" ? error : t("We could not save your progress."));
   const { skill, language } = profile;
   const lesson = Math.floor(step / 4);
@@ -210,8 +217,11 @@ function LoadedPath({ profile, setProfile, preferred }: {
   const unit = Math.floor(step / milestoneSize);
   const cursor = position(profile);
   const leave = () => open("path");
+  function interview() {
+    if (!busy && interviewUnlocked(profile)) open("interview");
+  }
   function start(index: number, call = false) {
-    if (index > cursor || index >= activityCount || busy) return;
+    if (busy || !canOpenActivity(profile, index)) return;
     queue.current = Promise.resolve(true);
     retry.current = null;
     newlyPassed.current = false;
@@ -238,7 +248,8 @@ function LoadedPath({ profile, setProfile, preferred }: {
       open("reward");
       return;
     }
-    if (advance && newlyPassed.current && within < 7) {
+    const testingAhead = profile.admin && step > cursor;
+    if (advance && (newlyPassed.current || testingAhead) && within < 7) {
       // State from the just-finished request may not have rendered yet.
       newlyPassed.current = false;
       retry.current = null;
@@ -275,13 +286,9 @@ function LoadedPath({ profile, setProfile, preferred }: {
       <header>
         <div className="site-bar wrap">
           <Brand />
-          {inLesson || view === "reward" ? (
-            <button className="nav-link back-link" disabled={busy} onClick={back}>
+          {(inLesson || view === "reward" || view === "interview") && (
+            <button className="nav-link back-link" disabled={busy} onClick={view === "interview" ? leave : back}>
               <ArrowLeft size={17} aria-hidden />{t("My path")}
-            </button>
-          ) : (
-            <button className="nav-link" disabled={busy} onClick={() => void save({ action: "logout" })}>
-              {t("Log out")} <LogOut size={17} aria-hidden />
             </button>
           )}
         </div>
@@ -298,8 +305,15 @@ function LoadedPath({ profile, setProfile, preferred }: {
           <p>{t("Milestone")} {unit + 1} · {t("Completed")}</p>
           <h1>{course.milestones[unit]}</h1>
           <strong>{t("Milestone reward")} · +{treasureXP} XP</strong>
+          {interviewUnlocked(profile) && (
+            <button className="pill" onClick={interview}>
+              {interviewLabels[locale].title} <ArrowRight size={18} aria-hidden />
+            </button>
+          )}
           <button className="pill" onClick={leave}>{t("Back to my path")} <ArrowRight size={18}/></button>
         </main>
+      ) : view === "interview" ? (
+        <LiveRoleplay interview profile={profile} onSkip={leave} onComplete={leave} />
       ) : inLesson ? (
         <div key={step + ":" + extraCall} data-activity={step}>
           <div className="activity-meter">
@@ -308,9 +322,11 @@ function LoadedPath({ profile, setProfile, preferred }: {
             <span>{within + 1} / 8</span>
           </div>
           {busy ? <p className="save-status" role="status">{t("Saving your progress…")}</p>
-            : warning && <p role="alert" className="save-status">{warning}</p>}
+            : warning && <p role="alert" className="save-status">{warning}
+              <SupportButton variant="issue" category="lesson" context={{ step, errorCode: "progress_save" }} />
+            </p>}
           {isCall ? (
-            <LiveRoleplay onSkip={skip} profile={profile} lesson={lesson} previousScore={previousScore}
+            <LiveRoleplay onSkip={skip} profile={profile} lesson={lesson} step={step} previousScore={previousScore}
               onPass={pass} onMistake={miss} onComplete={() => void exit(true)} />
           ) : within === 2 ? (
             <EpisodePlayer onSkip={skip} profile={profile} lesson={lesson} busy={busy} error=""
@@ -340,7 +356,8 @@ function LoadedPath({ profile, setProfile, preferred }: {
           )}
         </div>
       ) : (
-        <Roadmap profile={profile} error={warning} start={start}
+        <Roadmap profile={profile} onInterview={interview} error={warning} start={start} busy={busy} onLogout={logout}
+          onSaveProfile={details => save({ action: "editProfile", ...details })}
           onSkill={() => open("skill")} onSettings={() => open("settings")} />
       )}
     </div>

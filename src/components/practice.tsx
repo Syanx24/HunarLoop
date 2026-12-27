@@ -18,13 +18,14 @@ import {
   Ticket,
   X,
 } from "lucide-react";
+import { InlineCreditRequest } from "./credit-wallet";
 import { LoopMark } from "./loop-mark";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
 import { demoCopy } from "@/lib/demo-copy";
 import { LanguagePicker, useLocale } from "./locale";
 import { Button } from "./ui/button";
 import { api, isLive } from "@/lib/client";
-import { refreshCredits, useCredits } from "./use-credits";
+import { refreshCredits, usePaidStart } from "./use-credits";
 import {
   examples,
   question,
@@ -74,7 +75,7 @@ function TicketDetails({
           )
         ) : language === "en" ? (
           <>
-            Aditi will get an <strong>SMS update by 6 PM.</strong> The bank
+            Parthi will get an <strong>SMS update by 6 PM.</strong> The bank
             hasn’t confirmed when the refund will arrive.
           </>
         ) : (
@@ -102,7 +103,8 @@ export function Practice({
   const [speaking, setSpeaking] = useState(true);
   const [playing, setPlaying] = useState(false);
   const customerAudio = useRef<HTMLAudioElement>(null);
-  const wallet = useCredits();
+  const gate = usePaidStart("evaluation", locale);
+  const { wallet, low } = gate;
   const [evaluationId, setEvaluationId] = useState<string | null>(null);
   const modal = useRef<HTMLDialogElement>(null);
   const responseHeading = useRef<HTMLHeadingElement>(null);
@@ -140,7 +142,7 @@ export function Practice({
   }
 
   const sampleMode = !evaluationId && (samples || !wallet);
-  const canStart = live && wallet?.enabled && wallet.balance >= 1;
+  const canStart = live && gate.canStart;
   const lang = htmlLanguage(language);
   const speechId = answer ? answer.speechId : "prompt";
 
@@ -190,9 +192,9 @@ export function Practice({
           title={d("The 6:01 callback")}
           prompt={
             language === "en"
-              ? "You’re the support agent. Help Aditi understand when to expect her refund."
+              ? "You’re the support agent. Help Parthi understand when to expect her refund."
               : language === "hinglish"
-                ? "आप support agent हैं। Aditi को बताइए कि refund कब तक आ सकता है।"
+                ? "आप support agent हैं। Parthi को बताइए कि refund कब तक आ सकता है।"
                 : ticketCopy[language].intro
           }
         />
@@ -200,7 +202,7 @@ export function Practice({
         <div className="scene">
           <section className="caller" aria-label={d("Customer call")}>
             <div className={"art " + styles.callback}>
-              <HostCharacter name="Aditi" audio={customerAudio} speaking={playing}
+              <HostCharacter name="Parthi" audio={customerAudio} speaking={playing}
                 mood={answer?.verdict === "promise" ? "skeptical" : "neutral"} />
               <Image
                 src="/phone.svg"
@@ -219,7 +221,7 @@ export function Practice({
               <div className="speaker">
                 <span>
                   <PhoneIncoming size={17} />
-                  {answer ? d("Aditi calls back") : "Aditi"}
+                  {answer ? d("Parthi calls back") : "Parthi"}
                   <span className="customer-tag">
                     {answer ? "" : d("Customer")}
                   </span>
@@ -315,18 +317,27 @@ export function Practice({
             ) : !evaluationId ? (
               <div className={styles.start}>
                 <h2>{d("What would you say?")}</h2>
-                <p>{canStart ? d("Speak or type one reply for AI feedback.") : d("AI feedback is unavailable. Try the free samples.")}</p>
-                <span>{wallet?.balance} LoopCredits</span>
+                <p id={gate.hintId} key={gate.attempt} role={gate.warning ? "alert" : undefined}>
+                  {low ? gate.message : canStart ? d("Speak or type one reply for AI feedback.")
+                    : d("AI feedback is unavailable. Try the free samples.")}
+                </p>
+                {!low && <span>{gate.balance} LoopCredits</span>}
                 <Button
                   variant="filled"
-                  disabled={!canStart}
-                  onClick={() => {
+                  disabled={gate.checking || (!canStart && !low)}
+                  aria-disabled={low || undefined} aria-describedby={gate.hintId}
+                  aria-busy={gate.checking || undefined}
+                  onClick={async event => {
+                    if (low) return gate.explain();
+                    const button = event.currentTarget;
+                    if (!canStart || !await gate.verifyFeedback() || !button.isConnected) return;
                     setEvaluationId(crypto.randomUUID());
                     setSpeaking(true);
                   }}
                 >
                   <Mic size={17} /> {d("Start")} · 1 LoopCredit
                 </Button>
+                <InlineCreditRequest low={low} admin={gate.admin} wallet={wallet} id={gate.id} requestCredits={gate.requestCredits} />
                 <Button onClick={() => setSamples(true)}>
                   {d("Skip to free samples")} <ArrowRight size={17} />
                 </Button>
@@ -371,9 +382,9 @@ export function Practice({
             </Button>
           </div>
           <ol>
-            <li>{d("Read the ticket and answer Aditi’s question.")}</li>
+            <li>{d("Read the ticket and answer Parthi’s question.")}</li>
             <li>{d("Pick a sample, speak or type. Check your words before sending.")}</li>
-            <li>{d("At 6:01 PM, hear what Aditi understood and try again.")}</li>
+            <li>{d("At 6:01 PM, hear what Parthi understood and try again.")}</li>
           </ol>
           <p>{d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}</p>
           <Button variant="filled" onClick={() => modal.current?.close()}>

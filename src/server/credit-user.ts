@@ -8,6 +8,4 @@ export function creditUser(request: NextRequest): string | null {
   return profile ? creditAccounts(profile.email)[0] ?? null : null;
 }
 
-export function isCreditAdmin(id: string) {
-  return !!id && process.env.HUNARLOOP_ADMIN_ID?.trim() === id;
-}
+export { isCreditAdmin } from "./admin-access";

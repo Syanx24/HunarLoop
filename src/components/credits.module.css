@@ -1,4 +1,4 @@
-.balance, .admin, .walletHead button, .action {
+.balance, .walletHead button, .action {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -31,6 +31,7 @@
   color: var(--ink);
   max-height: 90dvh;
   overflow-y: auto;
+  overflow-wrap: anywhere;
   overscroll-behavior: contain;
   font-size: 16px;
   font-weight: 480;
@@ -44,13 +45,114 @@
 .walletHead h2 { font-size: 21px; font-weight: 650; }
 .walletHead strong { display: flex; align-items:center; gap:10px; font-size: 48px; font-weight: 700; line-height: 1.35; }
 .walletHead button { float: right; width: 36px; height: 36px; background: var(--ivory); }
-.body { padding: 20px 24px; display: grid; gap: 14px; }
+.body { padding: 20px 24px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .body h3 { font-weight: 650; margin: 4px 0 0; font-size: 18px; }
 .notice { font-size: 14px; color: var(--muted); }
-.admin { color: var(--pine); padding-block: 4px; }
 .ledger { list-style:none; margin:0; padding:0; }
 .ledger li { display:flex; align-items:center; justify-content:space-between; gap:10px; padding: 10px 0; border-top: 1px solid var(--line); }
-.ledger small, .id { display: block; font-size: 13px; color: var(--muted); }
-.id { overflow-wrap: anywhere; }
-.id code { display: block; user-select: all; }
+.ledger small { display: block; font-size: 13px; color: var(--muted); }
 .ledger b[data-earned="true"] { color: var(--pine); }
+
+.walletHead button:hover, .toast button:hover { background: #fff; }
+.request {
+  background: #fff0bd;
+  border-radius: 23px;
+}
+.action {
+  width: 100%;
+  padding: 10px 14px;
+  min-height: 44px;
+  line-height: 1.32;
+  background: var(--gold);
+  color: var(--ink);
+}
+.action:hover:enabled { background: #ffca63; }
+.action[aria-expanded="true"] svg:last-child { rotate: 180deg; }
+.request form {
+  display: grid;
+  gap: 12px;
+  padding: 14px;
+}
+.request label {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  font-weight: 620;
+  line-height: 1.35;
+}
+.request select {
+  --picker-width: 110px;
+  color: var(--ink);
+  background: var(--ivory);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 7px 12px;
+  min-height: 42px;
+  min-width: 72px;
+}
+.request form .action { color: var(--ivory); background: var(--ink); }
+.request form .action:enabled:hover { background: var(--pine); }
+.request [role="alert"] { color: var(--accent); }
+.pending, .limit, .toast {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: 20px;
+  color: var(--ink);
+  background: #fff0bd;
+  line-height: 1.4;
+}
+.pending small { display: block; margin-top: 3px; color: var(--muted); }
+.limit { background: var(--tint); }
+.toast {
+  font-size: 16px;
+  padding: 10px 10px 10px 14px;
+  background: var(--mint);
+}
+.toast p { margin-top: 2px; color: var(--ink); }
+.toast button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  margin-inline-start: auto;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--ivory);
+  pointer-events: auto;
+}
+/* Center the non-modal welcome in the free space between the desktop
+   header links. Only the dismiss button can receive pointer input. */
+.floating {
+  position: fixed;
+  z-index: 15;
+  inset: 8px 0 auto;
+  margin: auto;
+  width: fit-content;
+  max-width: min(390px, 100vw - 384px);
+  pointer-events: none;
+}
+.floating .toast {
+  box-shadow: 0 6px 22px #211d1926;
+  padding-block: 7px;
+  border-radius: 24px;
+}
+.floating [data-credit-toast="welcome"] { background: var(--oat); }
+@media (max-width: 790px) {
+  .floating {
+    inset: auto 0 max(12px, env(safe-area-inset-bottom));
+    max-width: min(390px, 100vw - 24px);
+  }
+  .floating .toast { font-size: 15px; gap: 7px; }
+  .body, .walletHead { padding: 16px 18px; }
+  .walletHead strong { font-size: 40px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toast, .request form { animation: enter .24s ease-out; }
+  .action svg:last-child { transition: rotate .2s ease; }
+  @keyframes enter {
+    from { opacity: 0; transform: translateY(5px); }
+  }
+}

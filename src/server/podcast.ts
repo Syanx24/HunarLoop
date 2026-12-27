@@ -1,13 +1,10 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
-import { open, readFile, rename, unlink } from "node:fs/promises";
+import { access, constants, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import { basename, join } from "node:path";
 import type { DatabaseSync } from "node:sqlite";
 import type { Skill, SpokenLanguage } from "@/lib/profile";
-import { coreEpisode } from "@/lib/core-episodes";
-import { salesEpisode } from "@/lib/sales-episodes";
-import { northEpisodes } from "@/lib/podcast-north";
-import { southEpisodes } from "@/lib/podcast-south";
+import { dialogueFor } from "@/lib/podcast-dialogue";
 import { dataDirectory } from "./data-directory";
 import { assembleEpisode, validateTurn } from "./podcast-audio";
 import {
@@ -18,21 +15,9 @@ import {
   withLineClaim,
 } from "./podcast-cache";
 import { configured, voicePodcastTurn, type PodcastTurn } from "./sarvam";
-
 import { voices } from "./voices";
-export { voices };
+export { dialogueFor, voices };
 
-const translated = { ...northEpisodes, ...southEpisodes };
-
-export function dialogueFor(
-  skill: Skill,
-  lesson: number,
-  spoken: SpokenLanguage,
-): readonly string[] {
-  if (skill === "sales") return salesEpisode(spoken, lesson);
-  if (spoken === "en") return coreEpisode(skill, lesson);
-  return translated[spoken][skill][lesson];
-}
 export function podcastTurns(
   skill: Skill,
   lesson: number,
@@ -57,15 +42,35 @@ function fileFor(turn: PodcastTurn) {
   return join(dataDirectory(), "podcasts", id + ".wav");
 }
 
-export async function isCached(turns: PodcastTurn[]) {
+// A saved mix or all four valid clips can be replayed without a provider.
+// An unreadable cache must never turn into permission to buy new speech.
+export async function missingPodcastTurns(turns: PodcastTurn[]) {
   const episode = savedEpisode(episodeId(turns));
-  if (episode && episode !== "unavailable") return true;
+  if (episode && episode !== "unavailable") return [];
   try {
     const clips = await Promise.all(turns.map((t) => readTurn(fileFor(t))));
-    return clips.every(Boolean);
+    const missing = turns.filter((_, i) => !clips[i]);
+    if (!missing.length) return [];
+    if (episode === "unavailable") return null;
+
+    // On Windows a file in place of the cache directory makes its children
+    // look missing. Check the destination without creating files on preview.
+    const root = dataDirectory();
+    const folder = join(root, "podcasts");
+    const target = await stat(folder).catch((e: NodeJS.ErrnoException) => {
+      if (e.code === "ENOENT") return null;
+      throw e;
+    });
+    if (target && !target.isDirectory()) return null;
+    await access(target ? folder : root, constants.W_OK);
+    return missing;
   } catch {
-    return false;
+    return null;
   }
+}
+
+export async function isCached(turns: PodcastTurn[]) {
+  return (await missingPodcastTurns(turns))?.length === 0;
 }
 
 export class PodcastLimit extends Error {}
@@ -152,19 +157,21 @@ async function voicePair(turns: PodcastTurn[], db: DatabaseSync | null) {
 async function buildEpisode(
   turns: PodcastTurn[],
   id: string,
-  replayOnly: boolean,
+  mode: "generate" | "replay" | "readOnly",
 ) {
   let db: DatabaseSync | null = null;
   try {
-    if (!replayOnly) db = openCache();
+    if (mode !== "readOnly") db = openCache();
   } catch {
     // A read-only directory can still serve the original WAV clips.
     console.warn("Podcast storage unavailable. New speech requests disabled.");
   }
   try {
-    // A failed first pair stops further spending.
-    const opening = await voicePair(turns.slice(0, 2), db);
-    const followUp = await voicePair(turns.slice(2), db);
+    // Even if a saved clip disappears during a replay, never regenerate it
+    // unless the learner explicitly started synthesis.
+    const generation = mode === "generate" ? db : null;
+    const opening = await voicePair(turns.slice(0, 2), generation);
+    const followUp = await voicePair(turns.slice(2), generation);
     const episode = assembleEpisode([...opening, ...followUp]);
     if (db) {
       try {
@@ -182,14 +189,15 @@ async function buildEpisode(
   }
 }
 
-export async function renderPodcast(turns: PodcastTurn[]) {
+export async function renderPodcast(turns: PodcastTurn[], allowGeneration = true) {
   const id = episodeId(turns);
   const key = join(dataDirectory(), id);
   const pending = inFlight.get(key);
   if (pending) return pending;
   const saved = savedEpisode(id);
   if (saved && saved !== "unavailable") return saved;
-  const building = buildEpisode(turns, id, saved === "unavailable").finally(
+  const mode = saved === "unavailable" ? "readOnly" : allowGeneration ? "generate" : "replay";
+  const building = buildEpisode(turns, id, mode).finally(
     () => inFlight.delete(key),
   );
   inFlight.set(key, building);

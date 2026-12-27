@@ -35,6 +35,7 @@ type Copy = {
   needName: string;
   invalid: string;
   incorrect: string;
+  blocked: string;
   rate: string;
   duplicate: string;
   retry: string;
@@ -76,6 +77,7 @@ export const onboardingText = {
     needName: "Enter your name to continue.",
     invalid: "Check your details and try again.",
     incorrect: "Incorrect email or password.",
+    blocked: "This account is blocked. Contact the administrator.",
     rate: "Too many attempts. Please try again in a minute.",
     duplicate: "This email already has a local account. Sign in instead.",
     retry: "We couldn’t reach your account. Please try again.",
@@ -115,6 +117,7 @@ export const onboardingText = {
     needName: "Naam daalein.",
     invalid: "Details check karke phir try karein.",
     incorrect: "Email ya password galat hai.",
+    blocked: "Yeh account block hai. Admin se baat karein.",
     rate: "Ek minute baad try karein.",
     duplicate: "Is email par account hai. Log in karein.",
     retry: "Account nahi khula. Phir try karein.",
@@ -154,6 +157,7 @@ export const onboardingText = {
     needName: "अपना नाम डालें।",
     invalid: "जानकारी जाँचकर फिर कोशिश करें।",
     incorrect: "ईमेल या पासवर्ड ग़लत है।",
+    blocked: "यह खाता ब्लॉक है। एडमिन से संपर्क करें।",
     rate: "एक मिनट बाद फिर कोशिश करें।",
     duplicate: "इस ईमेल से खाता है। लॉग इन करें।",
     retry: "खाता नहीं खुला। फिर कोशिश करें।",
@@ -193,6 +197,7 @@ export const onboardingText = {
     needName: "আপনার নাম লিখুন।",
     invalid: "তথ্য যাচাই করে আবার চেষ্টা করুন।",
     incorrect: "ইমেল বা পাসওয়ার্ড ভুল।",
+    blocked: "এই অ্যাকাউন্টটি ব্লক করা হয়েছে। অ্যাডমিনের সঙ্গে যোগাযোগ করুন।",
     rate: "এক মিনিট পরে চেষ্টা করুন।",
     duplicate: "এই ইমেলে অ্যাকাউন্ট আছে। লগ ইন করুন।",
     retry: "অ্যাকাউন্ট খোলা যায়নি। আবার চেষ্টা করুন।",
@@ -232,6 +237,7 @@ export const onboardingText = {
     needName: "तुमचे नाव लिहा.",
     invalid: "तपशील तपासून पुन्हा प्रयत्न करा.",
     incorrect: "ईमेल किंवा पासवर्ड चुकीचा आहे.",
+    blocked: "हे खाते ब्लॉक केले आहे. अ‍ॅडमिनशी संपर्क साधा.",
     rate: "एका मिनिटानंतर प्रयत्न करा.",
     duplicate: "या ईमेलवर खाते आहे. लॉग इन करा.",
     retry: "खाते उघडले नाही. पुन्हा प्रयत्न करा.",
@@ -271,6 +277,7 @@ export const onboardingText = {
     needName: "మీ పేరు రాయండి.",
     invalid: "వివరాలు చూసి మళ్లీ ప్రయత్నించండి.",
     incorrect: "ఈమెయిల్ లేదా పాస్‌వర్డ్ తప్పు.",
+    blocked: "ఈ ఖాతాను బ్లాక్ చేశారు. అడ్మిన్‌ను సంప్రదించండి.",
     rate: "ఒక నిమిషం తర్వాత ప్రయత్నించండి.",
     duplicate: "ఈ ఈమెయిల్‌కు ఖాతా ఉంది. లాగిన్ అవ్వండి.",
     retry: "ఖాతా తెరవలేదు. మళ్లీ ప్రయత్నించండి.",
@@ -310,6 +317,7 @@ export const onboardingText = {
     needName: "பெயரை உள்ளிடவும்.",
     invalid: "விவரங்களைச் சரிபார்த்து மீண்டும் முயலுங்கள்.",
     incorrect: "மின்னஞ்சல் அல்லது கடவுச்சொல் தவறு.",
+    blocked: "இந்தக் கணக்கு தடுக்கப்பட்டுள்ளது. நிர்வாகியைத் தொடர்பு கொள்ளவும்.",
     rate: "ஒரு நிமிடம் கழித்து முயலுங்கள்.",
     duplicate: "இந்த மின்னஞ்சலில் கணக்கு உள்ளது. உள்நுழையுங்கள்.",
     retry: "கணக்கு திறக்கவில்லை. மீண்டும் முயலுங்கள்.",
@@ -349,6 +357,7 @@ export const onboardingText = {
     needName: "તમારું નામ લખો.",
     invalid: "વિગતો ચકાસીને ફરી પ્રયત્ન કરો.",
     incorrect: "ઈમેલ અથવા પાસવર્ડ ખોટો છે.",
+    blocked: "આ ખાતું બ્લૉક કરેલું છે. એડમિનનો સંપર્ક કરો.",
     rate: "એક મિનિટ પછી પ્રયત્ન કરો.",
     duplicate: "આ ઈમેલ પર ખાતું છે. લૉગ ઇન કરો.",
     retry: "ખાતું ખૂલ્યું નહીં. ફરી પ્રયત્ન કરો.",
@@ -388,6 +397,7 @@ export const onboardingText = {
     needName: "ಹೆಸರು ನಮೂದಿಸಿ.",
     invalid: "ವಿವರ ಪರಿಶೀಲಿಸಿ ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
     incorrect: "ಇಮೇಲ್ ಅಥವಾ ಪಾಸ್‌ವರ್ಡ್ ತಪ್ಪಾಗಿದೆ.",
+    blocked: "ಈ ಖಾತೆಯನ್ನು ನಿರ್ಬಂಧಿಸಲಾಗಿದೆ. ನಿರ್ವಾಹಕರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
     rate: "ಒಂದು ನಿಮಿಷದ ನಂತರ ಪ್ರಯತ್ನಿಸಿ.",
     duplicate: "ಈ ಇಮೇಲ್‌ಗೆ ಖಾತೆ ಇದೆ. ಲಾಗಿನ್ ಮಾಡಿ.",
     retry: "ಖಾತೆ ತೆರೆಯಲಿಲ್ಲ. ಮತ್ತೆ ಪ್ರಯತ್ನಿಸಿ.",
@@ -427,17 +437,18 @@ export const onboardingText = {
     needName: "പേര് നൽകുക.",
     invalid: "വിവരങ്ങൾ പരിശോധിച്ച് വീണ്ടും ശ്രമിക്കുക.",
     incorrect: "ഇമെയിലോ പാസ്‌വേഡോ തെറ്റാണ്.",
+    blocked: "ഈ അക്കൗണ്ട് ബ്ലോക്ക് ചെയ്തിരിക്കുന്നു. അഡ്മിനുമായി ബന്ധപ്പെടുക.",
     rate: "ഒരു മിനിറ്റ് കഴിഞ്ഞ് ശ്രമിക്കുക.",
     duplicate: "ഈ ഇമെയിലിൽ അക്കൗണ്ടുണ്ട്. ലോഗിൻ ചെയ്യുക.",
     retry: "അക്കൗണ്ട് തുറന്നില്ല. വീണ്ടും ശ്രമിക്കുക.",
   },
 } satisfies Record<SpokenLanguage, Copy>;
 
-export type AccountIssue = "needName" | "invalid" | "incorrect" | "rate" | "duplicate" | "retry";
+export type AccountIssue = "needName" | "invalid" | "incorrect" | "blocked" | "rate" | "duplicate" | "retry";
 
 export function accountIssue(reason: unknown): AccountIssue {
   if (reason instanceof Error) {
-    for (const key of ["invalid", "incorrect", "rate", "duplicate"] as const) {
+    for (const key of ["invalid", "incorrect", "blocked", "rate", "duplicate"] as const) {
       if (reason.message === onboardingText.en[key]) return key;
     }
   }

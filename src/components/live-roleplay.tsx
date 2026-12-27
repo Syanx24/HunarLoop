@@ -5,23 +5,28 @@ import Link from "next/link";
 import {
   ArrowRight, Check, Keyboard, Mic, MicOff, Phone, PhoneOff, RotateCcw, Send, Square, Volume2,
 } from "lucide-react";
+import { InlineCreditRequest } from "./credit-wallet";
 import { LoopMark } from "./loop-mark";
 import type { Profile, SpokenLanguage } from "@/lib/profile";
-import { practicePartner, type RolePath, type RoleState } from "@/lib/roleplay";
+import { interviewLabels } from "@/lib/interview-copy";
+import { localizedLanguageName, skillById } from "./skills";
+import { minimumCredits } from "@/lib/credits";
+import { answerLength, callSeconds, practicePartner, type CallPath, type RoleState } from "@/lib/roleplay";
 import { callText } from "@/lib/roleplay-copy";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
 import { HostCharacter } from "./host-character";
 import { useLocale } from "./locale";
+import { SupportButton } from "./support";
 import { useRoleplay } from "./use-roleplay";
-import { useCredits } from "./use-credits";
+import { usePaidStart } from "./use-credits";
 import { voiceCreditsCopy } from "@/lib/voice-credits-copy";
 import s from "./live-roleplay.module.css";
 
-type Props = {
+type Props = ({ interview: true; lesson?: never } | { interview?: false; lesson: number }) & {
   profile: Pick<Profile, "skill" | "language">;
-  lesson: number;
   previousScore?: number;
   direct?: boolean;
+  step?: number;
   onPass?: (score: number) => void;
   onMistake?: (score?: number) => void;
   onComplete?: () => void;
@@ -76,6 +81,7 @@ function Readiness({
         <div>
           <p>{mode} · {c.target} {pass}</p>
           <h1>{c.report}</h1>
+          {liveTurns > 0 && <p data-call-cost>{voiceCreditsCopy[locale].used} · {liveTurns}</p>}
           {report.coaching && <p data-coaching lang={lang}>{report.coaching}</p>}
           <p>{c.note}</p>
           {delta !== undefined && (
@@ -115,18 +121,27 @@ function Readiness({
 }
 
 export function LiveRoleplay({
-  profile, lesson, previousScore, onComplete, onPass, onMistake, onSkip, direct = false,
+  profile, lesson, step, interview, previousScore, onComplete, onPass, onMistake, onSkip, direct = false,
 }: Props) {
   const { t, locale } = useLocale();
   const c = callText[locale];
   const labels = voiceCreditsCopy[locale];
-  const wallet = useCredits();
-  const canStart = wallet?.enabled && wallet.balance >= 3;
-  const path: RolePath = {
-    skill: profile.skill === "sales" ? "sales" : "communication",
-    language: profile.language as SpokenLanguage,
-    lesson,
-  };
+  const feature = interview ? "interview" : "voice";
+  const questions = minimumCredits[feature];
+  const limit = callSeconds[feature];
+  const gate = usePaidStart(feature, locale);
+  const { wallet, canStart, low } = gate;
+  const path: CallPath = interview
+    ? { skill: profile.skill, interview: profile.language, language: locale }
+    : {
+        skill: profile.skill === "sales" ? "sales" : "communication",
+        language: profile.language as SpokenLanguage, lesson,
+      };
+  const copy = interviewLabels[locale];
+  const course = skillById(profile.skill, locale)!;
+  const title = interview ? copy.title : c[profile.skill === "sales" ? "sales" : "communication"];
+  const track = course.name + (profile.skill === "dsa" || profile.skill === "aiml"
+    ? " · " + localizedLanguageName(profile.language, locale) : "");
   const lang = htmlLanguage(path.language);
   const [previous, setPrevious] = useState(previousScore);
   const {
@@ -135,10 +150,49 @@ export function LiveRoleplay({
     mute, resume, manual, end,
   } = useRoleplay(path, (score) => {
     window.scrollTo(0, 0);
+    if (interview) return;
     if (score >= pass) onPass?.(score);
     else onMistake?.(score);
-  }, direct);
+  }, direct, gate.explain);
   const report = call?.report;
+  if (call && report && interview) {
+    const prior = report.previousScore ?? previous;
+    return (
+      <main className={s.report} data-interview-report>
+        <section className={s.summary} data-pass={report.score >= pass} aria-live="polite">
+          <div>
+            <p>{track} · {labels.used} · {report.liveTurns}</p>
+            <h1>{copy.title}</h1>
+            <p data-coaching>{report.coaching}</p>
+            {prior !== undefined && <strong>{c.previous} {prior} ({report.score > prior ? "+" : ""}{report.score - prior})</strong>}
+          </div>
+          <div className={s.score}><strong>{report.score}</strong> / 100</div>
+        </section>
+        <ul className={s.criteria} data-interview-marks>
+          {report.criteria.map(({ points, evidence }, i) => (
+            <li key={i} data-strong={points === 100}>
+              <small>{labels.question} {i + 1} · {course.milestones[Math.floor(i / 2)]}</small>
+              <div><strong>{course.lessons[i][0]}</strong><b>{points} / 100</b></div>
+              <progress aria-label={course.lessons[i][0]} max={100} value={points} />
+              <blockquote>{evidence}</blockquote>
+            </li>
+          ))}
+        </ul>
+        <p className={s.note}>{copy.scoring} {c.note}</p>
+        <Transcript call={call} lang={lang} />
+        <div className={s.actions}>
+          <button className={s.link} onClick={onComplete}>{t("Back to my path")}</button>
+          <button className="pill" data-interview-retry onClick={() => {
+            setPrevious(report.score);
+            end();
+            window.scrollTo(0, 0);
+          }}>
+            <RotateCcw size={17} aria-hidden />{copy.retry}
+          </button>
+        </div>
+      </main>
+    );
+  }
   if (call && report) {
     return <Readiness
       call={call} report={report} lang={lang} previous={previous}
@@ -152,7 +206,7 @@ export function LiveRoleplay({
       }}
     />;
   }
-  const partner = call?.partner ?? practicePartner(lesson);
+  const partner = call?.partner ?? (interview ? "Sayan" : practicePartner(lesson));
   const turn = call?.turns.length ?? 0;
   const speaking = stage === "speaking";
   const recording = stage === "listening";
@@ -169,7 +223,7 @@ export function LiveRoleplay({
     : recording && handsFree ? pause ? c.pause : c.waiting
     : c[stage as "ready" | "listening" | "transcribe" | "thinking" | "permission"];
   return (
-    <main className={s.scene} data-roleplay={path.skill} data-stage={stage}
+    <main className={s.scene} data-roleplay={path.skill} data-interview={interview} data-stage={stage}
       data-mode={mode} data-pausing={pause}>
       <audio ref={audio} onEnded={playbackFinished} />
       <aside className={s.partner} data-mood={call?.mood}>
@@ -192,38 +246,53 @@ export function LiveRoleplay({
             }} />
           ))}
         </div>
-        <p role="status">{call ? status : c[path.skill]}</p>
+        <p role="status">{call ? status : title}</p>
       </aside>
       <div className={s.conversation}>
         <div className={s.topline}>
-          <strong>{direct ? call && !call.live ? c.offline : c.handsFree : t("Lesson") + " " + (lesson + 1)}</strong>
-          <span>{turn} / 3</span>
+          <strong>{interview ? track : direct ? call && !call.live ? c.offline : c.handsFree : t("Lesson") + " " + (lesson + 1)}</strong>
+          <span>{turn} / {questions}</span>
         </div>
         {!call ? (
           <>
-            <h1>{c[path.skill]}</h1>
-            {canStart && <p>{c.autoDetails}</p>}
+            <h1>{title}</h1>
+            {interview && (
+              <>
+                <p>{copy.brief}</p>
+                <ol className={s.rounds}>
+                  {course.milestones.map((topic, i) => <li key={topic}><b>{i + 1}</b>{topic}</li>)}
+                </ol>
+              </>
+            )}
+            {canStart && !interview && <p>{c.autoDetails}</p>}
             <div className={s.offer}>
-              <button className="pill" data-role-live disabled={!canStart || stage === "opening"}
-                onClick={() => void startLive()}>
+              <button className="pill" data-role-live
+                disabled={stage === "opening" || (!canStart && !low)}
+                aria-disabled={low || undefined} aria-describedby={gate.hintId}
+                onClick={() => {
+                  if (low) gate.explain();
+                  else if (canStart) void startLive();
+                }}>
                 <Phone size={18} aria-hidden />
-                {stage === "opening" ? status : c.start} · 3 LoopCredits
+                {stage === "opening" ? status : c.start + " · " + labels.rate}
               </button>
-              <p className={s.note}>
+              <p className={s.note} id={gate.hintId} key={gate.attempt}
+                role={gate.warning ? "alert" : undefined}>
                 {!wallet && direct ? <Link href="/login">{labels.signIn}</Link>
+                  : low ? gate.message
                   : !wallet?.enabled ? labels.offline
-                  : !canStart ? labels.low
-                  : labels.hold}
+                  : labels.billing(questions)}
               </p>
             </div>
+            <InlineCreditRequest low={low} admin={gate.admin} wallet={wallet} id={gate.id} requestCredits={gate.requestCredits} />
             <div className={s.actions}>
-              <button className={s.guided} data-role-guided disabled={stage === "opening"}
+              {!interview && <button className={s.guided} data-role-guided disabled={stage === "opening"}
                 onClick={() => void advance()}>
                 {c.offline} · {labels.free}
-              </button>
+              </button>}
               {onSkip && <button className={s.link} data-role-skip disabled={stage === "opening"}
                 onClick={onSkip}>
-                {labels.skip} <ArrowRight size={16} aria-hidden />
+                {interview ? t("Back to my path") : labels.skip} <ArrowRight size={16} aria-hidden />
               </button>}
               {direct && <Link className={s.link} href="/practice">{labels.back}</Link>}
             </div>
@@ -231,7 +300,7 @@ export function LiveRoleplay({
           </>
         ) : (
           <>
-            <p lang={lang} className={s.goal}>{call.goal}</p>
+            <p lang={lang} className={s.goal}>{interview ? course.milestones[Math.floor((turn - 1) / 2)] : call.goal}</p>
             <div className={s.question} key={turn}>
               <h1 lang={lang} aria-live="polite">{call.turns[turn - 1].prompt}</h1>
               <button className={s.link}
@@ -246,7 +315,7 @@ export function LiveRoleplay({
               <div className={s.callPanel}>
                 <div className={s.liveLine}>
                   <span><i aria-hidden />{status}</span>
-                  {recording && <time>0:{String(seconds).padStart(2, "0")} / 0:20</time>}
+                  {recording && <time>0:{String(seconds).padStart(2, "0")} / 0:{limit}</time>}
                 </div>
                 <div className={s.callControls}>
                   <button type="button" aria-pressed={muted} onClick={muted ? resume : mute}
@@ -273,7 +342,7 @@ export function LiveRoleplay({
               <div className={s.edit}>
                 <label htmlFor="live-reply">{c.confirm}</label>
                 <textarea
-                  lang={lang} value={draft} id="live-reply" maxLength={1000} rows={3}
+                  lang={lang} value={draft} id="live-reply" maxLength={answerLength[feature]} rows={interview ? 5 : 3}
                   disabled={waiting} onChange={(event) => setDraft(event.target.value)}
                 />
                 <div className={s.actions}>
@@ -305,8 +374,8 @@ export function LiveRoleplay({
                     </button>
                   )}
                 </div>
-                {recording && <p className={s.note}>0:{String(seconds).padStart(2, "0")} / 0:20</p>}
-                {!inputBusy && (
+                {recording && <p className={s.note}>0:{String(seconds).padStart(2, "0")} / 0:{limit}</p>}
+                {!interview && !inputBusy && (
                   <details className={s.samples} open={!call.live} key={turn}>
                     <summary>{c.samples}</summary>
                     {call.samples.map((line, i) => (
@@ -334,8 +403,15 @@ export function LiveRoleplay({
           </>
         )}
         {warning && <p role="alert" className={s.warning}>
-          {warning === "connection" ? t("Please try again.") : c[warning]}
+          {warning === "connection" ? t("Please try again.") : interview && warning === "confirmLimit" ? copy.limit : c[warning]}
         </p>}
+        <SupportButton variant="issue" category="voice" language={path.language} allowGuest={direct}
+          visible={!!warning && warning !== "confirmLimit" && stage !== "listening" && stage !== "permission"}
+          context={{
+            ...(direct ? { context: "direct" } : interview ? { interview: true } : { lesson, step }),
+            errorCode: warning === "micError" ? "microphone" : warning === "audioError" ? "voice_audio"
+              : call ? "voice_connection" : "voice_start",
+          }} />
         {call && (expired || warning === "connection") && (
           <button className={s.link} onClick={end}>
             <RotateCcw size={18} aria-hidden />{c.again}

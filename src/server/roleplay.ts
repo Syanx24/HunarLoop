@@ -1,14 +1,16 @@
 import "server-only";
 import { createHash, randomUUID } from "node:crypto";
 import { z } from "zod";
-import type { RolePath, RoleState } from "@/lib/roleplay";
+import { answerLength, callSeconds, type CallPath, type InterviewPath, type RolePath, type RoleState } from "@/lib/roleplay";
+import { interviewCase, type Interview } from "./interview-cases";
+import { interviewMark, interviewReport } from "./interview-grading";
 import { roleScene, type Scene } from "./roleplay-scenes";
 import { examples, gapReport, localMark, modelMark, nextPrompt, type Mark } from "./roleplay-grading";
 import { configured, request, voicePodcastTurn, type PodcastTurn } from "./sarvam";
 import { fixedPromptAudio, voices } from "./podcast";
 import { validateTurn } from "./podcast-audio";
 import { validRecording } from "./audio";
-import { beginDebit, finishDebit, requireDebit, reverseDebit } from "./credits";
+import { beginDebit, chargeVoiceQuestion, lastInterview, requireDebit, reverseDebit } from "./credits";
 import { withSpend } from "./meter";
 
 export class RoleError extends Error {
@@ -22,15 +24,16 @@ type Charge = { userId: string; requestId: string };
 type Session = {
   owner: string;
   charge?: Charge;
-  path: RolePath;
   expires: number;
-  scene: Scene;
   state: RoleState;
   marks: Mark[];
   pending?: { answer: string; turn: number; result: Promise<RoleState> };
   privateAudio: Map<number, Promise<Buffer>>;
   lastRecording?: { digest: string; result: Promise<string> };
-};
+} & (
+  | { interview: true; scene: Interview; path: InterviewPath }
+  | { interview: false; scene: Scene; path: RolePath }
+);
 
 const sessions = new Map<string, Session>();
 const calls: number[] = [];
@@ -56,9 +59,17 @@ function owner(cookie: string) {
   return createHash("sha256").update(cookie).digest("hex");
 }
 
-export function startRole(cookie: string, path: RolePath, charge?: Charge): RoleState {
+function scenario(path: CallPath, charge?: Charge) {
+  if (!path.interview) return { interview: false, path, scene: roleScene(path) } as const;
+  if (!charge) throw new RoleError(403, "Interviews require a live call.");
+  const track = path.skill + ":" + path.interview;
+  return { interview: true, path, scene: interviewCase(path, track, lastInterview(charge.userId, track)) } as const;
+}
+
+export function startRole(cookie: string, path: CallPath, charge?: Charge): RoleState {
   prune();
-  const scene = roleScene(path);
+  const context = scenario(path, charge);
+  const { scene } = context;
   if (charge) {
     if (!configured()) throw new RoleError(503, "Live practice unavailable.");
     // Retry a lost Start response without creating another hold or another call.
@@ -67,7 +78,7 @@ export function startRole(cookie: string, path: RolePath, charge?: Charge): Role
         return findRole(cookie, path, session.state.id).state;
       }
     }
-    beginDebit(charge.userId, charge.requestId, "voice");
+    beginDebit(charge.userId, charge.requestId, context.interview ? "interview" : "voice");
   }
   if (sessions.size >= 64) {
     // Keep the finite free demo pool from evicting live calls.
@@ -85,79 +96,98 @@ export function startRole(cookie: string, path: RolePath, charge?: Charge): Role
     mood: "neutral",
     goal: scene.goal,
     turns: [{ prompt: scene.stages[0].prompt }],
-    samples: examples(scene, []),
+    samples: context.interview ? [] : examples(context.scene, []),
   };
   sessions.set(state.id, {
-    owner: owner(cookie), path, state, scene, charge, marks: [],
+    ...context, owner: owner(cookie), state, charge, marks: [],
     expires: Date.now() + lifetime,
     privateAudio: new Map(),
   });
   return state;
 }
 
-export function findRole(cookie: string, path: RolePath, id: string) {
+export function findRole(cookie: string, path: CallPath, id: string) {
   prune();
   const s = sessions.get(id);
   if (!s || s.owner !== owner(cookie) ||
     s.path.skill !== path.skill || s.path.lesson !== path.lesson ||
-    s.path.language !== path.language)
+    s.path.interview !== path.interview || s.path.language !== path.language)
     throw new RoleError(410, "This conversation has expired. Start a new one.");
   s.expires = Date.now() + lifetime;
   return s;
 }
 
 // Charges are server-owned. Guided starts never receive a charge, even when a
-// provider key is installed. Only a complete live report consumes the hold.
+// provider key is installed. Provider usage is metered independently of replies.
 function spend<T>(s: Session, task: () => Promise<T>) {
   if (!s.charge || !s.state.live || s.state.report || !configured())
     throw new RoleError(409, "Start a live call first.");
   const { userId, requestId } = s.charge;
-  requireDebit(userId, requestId, "voice");
-  return withSpend({ userId, requestId, feature: "voice" }, task);
+  const feature = s.interview ? "interview" : "voice";
+  requireDebit(userId, requestId, feature);
+  return withSpend({ userId, requestId, feature }, task);
 }
 
-function settle(s: Session, completed: boolean) {
-  const charge = s.charge;
-  if (!charge) return;
-  if (completed) finishDebit(charge.userId, charge.requestId);
-  else reverseDebit(charge.userId, charge.requestId);
+function closeCharge(s: Session) {
+  if (!s.charge) return;
+  reverseDebit(s.charge.userId, s.charge.requestId);
   s.charge = undefined;
 }
 
-export function endRole(s: Session) {
-  settle(s, false);
+export async function endRole(s: Session) {
   sessions.delete(s.state.id);
+  // A disconnect may race a submitted answer. Let the server record a
+  // successful evaluation before releasing only the unspent capacity.
+  if (s.pending?.turn === s.marks.length) await s.pending.result.catch(() => {});
+  closeCharge(s);
 }
 
 async function advance(s: Session, answer: string, sample: boolean) {
-  const { state, scene, marks } = s;
+  const { state, marks } = s;
   let live = !!s.charge && configured() && !sample;
   let mark: Mark;
-  if (live) {
+  if (s.interview) {
+    // A failed interview evaluation stays on the same question, with no
+    // learner debit or fabricated local result. Only the learner can retry.
+    if (!live) throw new RoleError(409, "An active interview is required.");
+    reserve();
+    mark = await spend(s, () => interviewMark(s.path, s.scene, state, marks, answer));
+  } else if (live) {
     try {
       reserve();
-      mark = await spend(s, () => modelMark(s.path, state, scene, marks, answer));
+      mark = await spend(s, () => modelMark(s.path, state, s.scene, marks, answer));
     } catch {
       // Never retry automatically or score from an unsupported model quote.
       live = false;
-      mark = localMark(scene, marks, answer);
+      mark = localMark(s.scene, marks, answer);
     }
   } else {
-    mark = localMark(scene, marks, answer);
+    mark = localMark(s.scene, marks, answer);
   }
   const turns = state.turns.map((t, i) => i === marks.length ? { ...t, answer } : t);
   const updated = [...marks, mark];
-  const done = updated.length === 3;
-  if (!done) turns.push({ prompt: nextPrompt(scene, updated) });
-  const report = done ? gapReport(scene, updated) : undefined;
+  const done = updated.length === s.scene.stages.length;
+  if (!done) {
+    const prompt = s.interview
+      ? [mark.reaction, s.scene.stages[updated.length].prompt].filter(Boolean).join(" ")
+      : nextPrompt(s.scene, updated);
+    turns.push({ prompt });
+  }
+  const report = !done ? undefined : s.interview
+    ? interviewReport(s.scene, updated) : gapReport(s.scene, updated);
+  const accurate = s.interview ? mark.passed[0] && mark.passed[1] : mark.passed[5];
   const result: RoleState = {
     ...state, turns, live, report,
-    mood: !mark.passed[5] ? "skeptical" :
+    mood: !accurate ? "skeptical" :
       report && report.score >= 60 ? "satisfied" : "interested",
-    samples: done ? [] : examples(scene, updated),
+    samples: done || s.interview ? [] : examples(s.scene, updated),
   };
+  if (live && s.charge) {
+    chargeVoiceQuestion(s.charge.userId, s.charge.requestId, updated.length,
+      s.interview ? { track: s.scene.track, score: report?.score } : undefined);
+    if (done) s.charge = undefined;
+  } else closeCharge(s);
   if (!sessions.has(state.id)) throw new RoleError(410, "This call has ended.");
-  if (!live || done) settle(s, live && done);
   s.marks = updated;
   s.state = result;
   s.lastRecording = undefined;
@@ -172,7 +202,10 @@ export function reply(s: Session, turn: number, text: string, sample = false) {
   if (sample && !s.state.samples.includes(text))
     throw new RoleError(422, "Choose one of the displayed replies.");
   const guided = sample || s.state.samples.includes(text);
-  const result = advance(s, text, guided);
+  const result = advance(s, text, guided).catch(error => {
+    if (s.interview && s.pending?.turn === turn) s.pending = undefined;
+    throw error;
+  });
   s.pending = { turn, answer: text, result };
   return result;
 }
@@ -190,7 +223,7 @@ export async function hearRole(s: Session, turn: number) {
       .replaceAll("৩৫টি", "পঁয়ত্রিশটা")
       .replaceAll("Pro-তে", "প্রোতে")
       .replaceAll("Basic-এ", "বেসিকে") : text,
-    speaker: voices[language][Number(s.state.partner === "Arjun")],
+    speaker: voices[language][Number(s.state.partner === "Sayan")],
     model: "bulbul:v4-flash",
     output_audio_codec: "wav",
     language_code: (language === "hinglish" ? "hi" : language) + "-IN",
@@ -228,8 +261,9 @@ export async function hearLearner(s: Session, audio: File) {
   if (audio.type !== "audio/wav" || audio.size > 2_097_152)
     throw new RoleError(422, "Use a WAV recording.");
   const bytes = await audio.arrayBuffer();
-  if (!validRecording(bytes))
-    throw new RoleError(422, "Record up to 20 seconds of speech.");
+  const feature = s.interview ? "interview" : "voice";
+  if (!validRecording(bytes, callSeconds[feature]))
+    throw new RoleError(422, "Record up to " + callSeconds[feature] + " seconds of speech.");
   const digest = createHash("sha256").update(new Uint8Array(bytes)).digest("hex");
   if (s.lastRecording?.digest === digest) return s.lastRecording.result;
   reserve();
@@ -242,7 +276,7 @@ export async function hearLearner(s: Session, audio: File) {
   const result = spend(s, () => request(
     "/speech-to-text",
     form,
-    z.object({ transcript: z.string().trim().max(1000) }),
+    z.object({ transcript: z.string().trim().max(answerLength[feature]) }),
   )).then(({ transcript }) => {
     if (!transcript) throw new RoleError(422, "No speech detected. Try again or type your answer.");
     return transcript;

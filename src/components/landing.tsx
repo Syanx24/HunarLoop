@@ -4,7 +4,7 @@ import dynamic from "next/dynamic";
 import Image from "next/image";
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
-import { ArrowRight, ArrowUpRight, CirclePlay, Plus } from "lucide-react";
+import { ArrowRight, ArrowUpRight, Plus } from "lucide-react";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
 import { Companion } from "./companion";
@@ -12,6 +12,7 @@ import { SkillArt, skillCards } from "./skills";
 import { LanguagePicker, useLocale } from "./locale";
 import { landingText } from "@/lib/entry-landing";
 import { aboutText } from "@/lib/about";
+import { SupportButton } from "./support";
 import styles from "./entry.module.css";
 
 const AboutDialog = dynamic(() => import("./about-dialog"));
@@ -191,10 +192,6 @@ export function Landing() {
                 {signedIn ? t.goPath : t.start}
                 <ArrowRight size={20} aria-hidden />
               </Link>
-              <Link className="demo-link" href="/practice">
-                <CirclePlay size={24} strokeWidth={1.7} aria-hidden />
-                {t.demo}
-              </Link>
             </div>
           </div>
           <picture className="hero-visual">
@@ -258,6 +255,11 @@ export function Landing() {
       </main>
       <footer className="wrap">
         <Brand />
+        <div className="footer-note">
+          <strong>{t.dedication}</strong>
+          <span className="build-status">{t.buildStatus}</span>
+          <SupportButton variant="contact" />
+        </div>
         <Link href={start}>
           {signedIn ? t.myPath : t.start}{" "}
           <ArrowRight size={17} aria-hidden />

@@ -71,7 +71,7 @@ test("offline Sales and Communication calls, retries, three milestones and saved
     for (let milestone = 0; milestone < 3; milestone++) {
       await openCall(page, path, milestone);
       const call = page.locator("[data-roleplay]");
-      await expect(call.getByText(milestone === 1 ? "Arjun" : "Aditi", { exact: true })).toBeVisible();
+      await expect(call.getByText(milestone === 1 ? "Sayan" : "Parthi", { exact: true })).toBeVisible();
       await expect(call.getByText(labels.offline)).toBeVisible();
       const heading = call.getByRole("heading", { level: 1 });
       if (path === sales) await expect(heading).toContainText(/[\u0980-\u09ff]/);
@@ -198,7 +198,7 @@ test("speaker replay, synthetic mic, editable transcription and a follow-up afte
       turns.push({ prompt: second });
     }
     return route.fulfill({ json: {
-      id: "simulation", live: true, partner: "Aditi", mood: submitted ? "interested" : "neutral",
+      id: "simulation", live: true, partner: "Parthi", mood: submitted ? "interested" : "neutral",
       goal: "Give a clear update.", turns, samples: [],
     } });
   });

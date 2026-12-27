@@ -1,10 +1,12 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import type { CreditEntry, CreditFeature, CreditReport, DebitFeature, Wallet } from "@/lib/credits";
-import { dataDirectory } from "./data-directory";
+import { minimumCredits as price, type CreditEntry, type CreditFeature, type CreditReport, type DebitFeature, type Wallet } from "@/lib/credits";
+import { dataDirectory, hosted } from "./data-directory";
+import { verifiedForSpend } from "./local-accounts";
+import { isCreditAdmin } from "./admin-access";
 
 export type SpendContext = { userId: string; feature: CreditFeature; requestId?: string };
 
@@ -15,16 +17,24 @@ export class CreditError extends Error {
 }
 
 const micros = 1_000_000;
+const welcomeCredits = 20;
+const topUpLimit = 10;
+const requestLifetime = 24 * 60 * 60_000;
 const holdDuration = 20 * 60_000;
-const price = { voice: 3, evaluation: 1 };
-const maxCalls = { voice: 15, evaluation: 6 };
+// Each interview turn may use TTS, transcription and grading, plus bounded retries.
+const maxCalls = { voice: 15, evaluation: 6, interview: 3 * price.interview + 6 };
 
 type Tx = { db: DatabaseSync; now: number; day: string };
 type Balance = { free: number; mock: number; judge: number; claimed: number; consumed: number };
 type Hold = {
-  account: string; request: string; feature: DebitFeature; status: "held" | "done" | "reversed";
+  account: string; request: string; feature: DebitFeature; status: "held" | "calling" | "done" | "reversed";
   free: number; mock: number; judge: number; until: number; calls: number; replay: number;
 };
+
+// India Standard Time is UTC+05:30 year-round, irrespective of the host timezone.
+function indiaDay(now: number) {
+  return new Date(now + 330 * 60_000).toISOString().slice(0, 10);
+}
 
 // All spending decisions are serialized across workers. Transactions never wait
 // for a provider response, and pending reservations count at their full price.
@@ -34,7 +44,8 @@ function transaction<T>(work: (tx: Tx) => T, readOnly = false): T {
     const dir = dataDirectory();
     if (!readOnly) mkdirSync(dir, { recursive: true, mode: 0o700 });
     db = new DatabaseSync(join(dir, "credits.sqlite"), { timeout: 2000, readOnly });
-    if (!readOnly) db.exec(`
+    if (readOnly) db.exec("BEGIN");
+    else db.exec(`
       BEGIN IMMEDIATE;
       CREATE TABLE IF NOT EXISTS settings (
         id INTEGER PRIMARY KEY CHECK(id=1), enabled INTEGER NOT NULL, cap INTEGER NOT NULL
@@ -47,11 +58,28 @@ function transaction<T>(work: (tx: Tx) => T, readOnly = false): T {
         UNIQUE(account,event)
       ) STRICT;
       CREATE INDEX IF NOT EXISTS ledger_account ON ledger(account,id);
+      CREATE TABLE IF NOT EXISTS welcome_notices (
+        account TEXT PRIMARY KEY, claimed_at INTEGER
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS topups (
+        account TEXT NOT NULL, request TEXT NOT NULL,
+        amount INTEGER NOT NULL CHECK(amount BETWEEN 1 AND 10),
+        created INTEGER NOT NULL, expires INTEGER NOT NULL,
+        status TEXT NOT NULL CHECK(status IN ('pending','approved','declined','expired')),
+        reviewed_at INTEGER, reviewer TEXT,
+        PRIMARY KEY(account,request)
+      ) STRICT;
+      CREATE UNIQUE INDEX IF NOT EXISTS one_pending_topup ON topups(account) WHERE status='pending';
       CREATE TABLE IF NOT EXISTS debits (
         account TEXT NOT NULL, request TEXT NOT NULL, feature TEXT NOT NULL,
         status TEXT NOT NULL, free INTEGER NOT NULL, mock INTEGER NOT NULL, judge INTEGER NOT NULL,
         until INTEGER NOT NULL, calls INTEGER NOT NULL DEFAULT 0, replay INTEGER NOT NULL DEFAULT 0,
         PRIMARY KEY(account,request)
+      ) STRICT;
+      CREATE TABLE IF NOT EXISTS interview_results (
+        account TEXT NOT NULL, track TEXT NOT NULL, attempts INTEGER NOT NULL,
+        score INTEGER NOT NULL CHECK(score BETWEEN 0 AND 100),
+        PRIMARY KEY(account,track)
       ) STRICT;
       CREATE TABLE IF NOT EXISTS spend (
         id TEXT PRIMARY KEY, account TEXT NOT NULL, feature TEXT NOT NULL,
@@ -64,10 +92,8 @@ function transaction<T>(work: (tx: Tx) => T, readOnly = false): T {
       ) STRICT;
     `);
     const now = Date.now();
-    // India Standard Time is UTC+05:30 year-round, irrespective of the host timezone.
-    const day = new Date(now + 330 * 60_000).toISOString().slice(0, 10);
-    const result = work({ db, now, day });
-    if (!readOnly) db.exec("COMMIT");
+    const result = work({ db, now, day: indiaDay(now) });
+    db.exec("COMMIT");
     return result;
   } catch (error) {
     if (error instanceof CreditError) throw error;
@@ -93,7 +119,7 @@ function balance({ db }: Tx, id: string) {
   return db.prepare(`
     SELECT sum(free) free, sum(mock) mock, sum(judge) judge,
       sum(CASE WHEN kind='mock' THEN mock ELSE 0 END) claimed,
-      (SELECT coalesce(sum(free+mock+judge),0) FROM debits WHERE account=? AND status='done') consumed
+      (SELECT coalesce(sum(free+mock+judge),0) FROM debits WHERE account=? AND status IN ('calling','done')) consumed
     FROM ledger WHERE account=?
   `).get(id, id) as Balance;
 }
@@ -107,28 +133,40 @@ function post({ db, now }: Tx, id: string, event: string, kind: CreditEntry["kin
 
 function reverse(tx: Tx, hold: Hold) {
   const { account, request, free, mock, judge } = hold;
+  if (hold.status === "calling") {
+    // These counters are settled answers, unlike legacy up-front holds.
+    // Closing or expiring a call just releases the unused capacity.
+    tx.db.prepare("UPDATE debits SET status=? WHERE account=? AND request=?")
+      .run(free + mock + judge ? "done" : "reversed", account, request);
+    return;
+  }
   tx.db.prepare("UPDATE debits SET status='reversed' WHERE account=? AND request=?")
     .run(account, request);
   post(tx, account, "refund:" + request, "refund", free, mock, judge);
 }
 
-// Local sign-in establishes account ownership. It does not verify an email.
-// Admin listing may initialize existing accounts, but never grants activity refills.
-function activate(tx: Tx, id: string, active = true) {
+// Only an authenticated learner action opens a wallet. Existing grants and
+// old daily entries stay in the ledger without issuing another signup grant.
+function activate(tx: Tx, id: string) {
   accountId(id);
-  const { db, day, now } = tx;
-  const grants = db.prepare("SELECT event FROM ledger WHERE account=? AND kind='signup'").get(id);
-  if (!grants) post(tx, id, "signup:" + day, "signup", 6);
-  const held = db.prepare("SELECT * FROM debits WHERE account=? AND status='held'").all(id) as Hold[];
-  let reservedFree = 0;
-  for (const hold of held) {
-    if (hold.until <= now) reverse(tx, hold);
-    else reservedFree += hold.free;
+  const { db, now } = tx;
+  if (!db.prepare("SELECT 1 FROM ledger WHERE account=? AND kind='signup'").get(id)) {
+    post(tx, id, "signup", "signup", welcomeCredits);
+    db.prepare("INSERT INTO welcome_notices(account) VALUES (?)").run(id);
   }
-  if (!active || !grants || grants.event === "signup:" + day) return;
-  const refill = Math.min(3, Math.max(0, 9 - balance(tx, id).free - reservedFree));
-  // A zero entry still marks the day's refill as used when already at the cap.
-  post(tx, id, "daily:" + day, "daily", refill);
+  const expired = db.prepare("SELECT * FROM debits WHERE account=? AND status IN ('held','calling') AND until<=?")
+    .all(id, now) as Hold[];
+  for (const hold of expired) reverse(tx, hold);
+  db.prepare("UPDATE topups SET status='expired' WHERE account=? AND status='pending' AND expires<=?")
+    .run(id, now);
+}
+
+export function claimWelcome(id: string): boolean {
+  return transaction(tx => {
+    activate(tx, id);
+    return tx.db.prepare("UPDATE welcome_notices SET claimed_at=? WHERE account=? AND claimed_at IS NULL")
+      .run(tx.now, id).changes === 1;
+  });
 }
 
 function budget({ db, day }: Tx) {
@@ -139,39 +177,71 @@ function budget({ db, day }: Tx) {
   return { enabled: Boolean(row.enabled), cap: row.cap, left: row.cap - row.used };
 }
 
-export function spendEnabled(): boolean {
+// A read-only estimate for the whole request. Actual provider calls still
+// reserve their cost atomically, including after a budget change.
+export function spendBlockReason(amountMicros: number, id?: string) {
   try {
+    if (hosted() && !verifiedForSpend(id)) return "paused" as const;
     return transaction(tx => {
       const { enabled, left } = budget(tx);
-      return enabled && left > 0;
+      if (!enabled) return "paused" as const;
+      if (left < amountMicros) return "budget" as const;
     }, true);
   } catch {
-    return false;
+    return "storage" as const;
   }
 }
 
-function checkBudget(tx: Tx, amount = 1) {
+export function spendEnabled(id?: string): boolean {
+  return !spendBlockReason(1, id);
+}
+
+function checkBudget(tx: Tx, id: string, amount = 1) {
+  if (hosted() && (!id || !verifiedForSpend(id)))
+    throw new CreditError(403, "disabled", "Paid practice is paused.");
   const { enabled, left } = budget(tx);
   if (!enabled) throw new CreditError(403, "disabled", "Paid practice is paused.");
   if (left < amount) throw new CreditError(429, "budget", "Today's API budget is unavailable.");
 }
 
-function snapshot(tx: Tx, id: string, enabled: boolean): Wallet {
+// Keep the displayed balance tied to completed questions, but exclude
+// credits committed to an open call when checking another activity.
+function spendable({ db, now }: Tx, id: string, total: number) {
+  const reserved = db.prepare(`
+    SELECT coalesce(sum((CASE feature WHEN 'interview' THEN ? ELSE ? END) - free - mock - judge), 0) AS amount
+    FROM debits WHERE account=? AND status='calling' AND until>?
+  `).get(price.interview, price.voice, id, now);
+  return Math.max(0, total - Number(reserved?.amount));
+}
+
+function snapshot(tx: Tx, id: string, enabled: boolean, legacy = false): Wallet {
+  const welcomePending = !legacy && !!tx.db.prepare(
+    "SELECT 1 FROM welcome_notices WHERE account=? AND claimed_at IS NULL"
+  ).get(id);
+  const admin = isCreditAdmin(id);
+  const pending = legacy || admin ? null : tx.db.prepare(`
+    SELECT request AS requestId,amount,created AS createdAt,expires AS expiresAt
+    FROM topups WHERE account=? AND status='pending' AND expires>?
+  `).get(id, tx.now) as Wallet["pending"] | undefined;
   const { free, mock, judge, claimed, consumed } = balance(tx, id);
   const history = tx.db.prepare(`
     SELECT at,kind,free+mock+judge delta,
+      CASE WHEN kind IN ('voice','interview') AND event GLOB 'voice:[1-6]:*'
+        THEN CAST(substr(event,7,1) AS INTEGER) END AS question,
       sum(free+mock+judge) OVER (ORDER BY id) balance
     FROM ledger WHERE account=? AND free+mock+judge<>0 ORDER BY id DESC LIMIT 40
   `).all(id) as CreditEntry[];
   return {
-    free, mock, judge, balance: free + mock + judge, remaining: 10 - claimed,
+    welcomePending, pending: pending ?? null,
+    free, mock, judge, balance: free + mock + judge, spendable: spendable(tx, id, free + mock + judge),
+    remaining: admin ? topUpLimit : Math.max(0, topUpLimit - claimed),
     history, consumed, enabled,
   };
 }
 
 function readWallet(tx: Tx, id: string) {
   const { enabled, left } = budget(tx);
-  return snapshot(tx, id, enabled && left > 0);
+  return snapshot(tx, id, enabled && left > 0 && (!hosted() || verifiedForSpend(id)));
 }
 
 export function wallet(id: string): Wallet {
@@ -181,29 +251,76 @@ export function wallet(id: string): Wallet {
   });
 }
 
-export function mockPurchase(id: string, amount: number, request: string): Wallet {
+function checkAllowance(tx: Tx, id: string, amount: number) {
+  if (balance(tx, id).claimed + amount > topUpLimit) {
+    throw new CreditError(409, "limit", "This request exceeds your remaining credit allowance.");
+  }
+}
+
+export function requestTopUp(id: string, amount: number, request: string): Wallet {
   requestId(request);
-  if (!Number.isInteger(amount) || amount < 1 || amount > 10) badInput();
+  if (!Number.isInteger(amount) || amount < 1 || amount > topUpLimit) badInput();
   return transaction(tx => {
     activate(tx, id);
-    const event = "mock:" + request;
-    const prior = tx.db.prepare("SELECT mock FROM ledger WHERE account=? AND event=?").get(id, event);
+    const { db, now } = tx;
+    // Retries never create a fresh request or extend its deadline. Also
+    // recognize IDs already redeemed under the old instant top-up flow.
+    const admin = isCreditAdmin(id);
+    const prior = db.prepare("SELECT amount,status FROM topups WHERE account=? AND request=?").get(id, request)
+      ?? db.prepare("SELECT mock AS amount FROM ledger WHERE account=? AND event IN (?,?)")
+        .get(id, "mock:" + request, "admin:" + request);
     if (prior) {
-      if (prior.mock !== amount) badInput();
-    } else {
-      if (balance(tx, id).claimed + amount > 10)
-        throw new CreditError(409, "mock_limit", "Only 10 simulated credits are available per account.");
-      post(tx, id, event, "mock", 0, amount);
+      if (prior.amount !== amount) badInput();
+      if (!admin || prior.status !== "pending") return readWallet(tx, id);
     }
+    if (admin) {
+      // Promotion never grants credits on a read. An explicit claim either
+      // redeems a matching pending request or supersedes it, never both.
+      db.prepare(`UPDATE topups SET status=CASE WHEN request=? THEN 'approved' ELSE 'declined' END,
+        reviewed_at=?,reviewer=? WHERE account=? AND status='pending'`).run(request, now, id, id);
+      // Spend these through the normal top-up bucket. The distinct event
+      // kind keeps admin grants out of the lifetime learner allowance.
+      post(tx, id, "admin:" + request, "admin", 0, amount);
+      return readWallet(tx, id);
+    }
+    if (db.prepare("SELECT 1 FROM topups WHERE account=? AND status='pending'").get(id))
+      throw new CreditError(409, "pending", "A request is already pending.");
+    checkAllowance(tx, id, amount);
+    db.prepare(`INSERT INTO topups(account,request,amount,created,expires,status)
+      VALUES (?,?,?,?,?,'pending')`).run(id, request, amount, now, now + requestLifetime);
     return readWallet(tx, id);
   });
 }
 
-export function provisionJudge(id: string): void {
+export function reviewTopUp(id: string, request: string, action: "approve" | "decline", reviewer: string) {
+  accountId(reviewer);
+  accountId(id);
+  requestId(request);
+  if (action !== "approve" && action !== "decline") badInput();
   transaction(tx => {
-    activate(tx, id, false);
-    post(tx, id, "judge", "judge", 0, 0, 30);
+    const { db, now } = tx;
+    const row = db.prepare("SELECT status,amount,expires FROM topups WHERE account=? AND request=?")
+      .get(id, request);
+    if (!row) throw new CreditError(404, "missing", "Request not found.");
+    const status = action === "approve" ? "approved" : "declined";
+    if (row.status === status) return;
+    if (isCreditAdmin(id) || row.status !== "pending" || Number(row.expires) <= now)
+      throw new CreditError(409, "inactive", "This request is no longer pending.");
+    if (action === "approve") {
+      // Keep the original ledger bucket so past demo credits count towards
+      // the same lifetime cap even after the learner has spent the balance.
+      const amount = Number(row.amount);
+      checkAllowance(tx, id, amount);
+      post(tx, id, "mock:" + request, "mock", 0, amount);
+    }
+    db.prepare("UPDATE topups SET status=?,reviewed_at=?,reviewer=? WHERE account=? AND request=?")
+      .run(status, now, reviewer, id, request);
   });
+}
+
+export function provisionJudge(id: string): void {
+  accountId(id);
+  transaction(tx => post(tx, id, "judge", "judge", 0, 0, 30));
 }
 
 export function configureCredits(enabled: boolean, dailyLimit: number): void {
@@ -228,12 +345,12 @@ function inactive(): never {
 }
 
 export function beginDebit(id: string, request: string, feature: DebitFeature): void {
-  if (feature !== "voice" && feature !== "evaluation") badInput();
+  if (feature !== "voice" && feature !== "evaluation" && feature !== "interview") badInput();
   transaction(tx => {
     activate(tx, id);
     if (findHold(tx, id, request))
       throw new CreditError(409, "duplicate", "This practice attempt has already started.");
-    checkBudget(tx);
+    checkBudget(tx, id);
     const failures = tx.db.prepare(`
       SELECT count(DISTINCT s.request) total FROM spend s JOIN debits d
         ON d.account=s.account AND d.request=s.request
@@ -243,20 +360,71 @@ export function beginDebit(id: string, request: string, feature: DebitFeature): 
       throw new CreditError(429, "attempts", "Try guided practice or return tomorrow.");
     const funds = balance(tx, id);
     const cost = price[feature];
+    if (spendable(tx, id, funds.free + funds.judge + funds.mock) < cost)
+      throw new CreditError(402, "insufficient", "You need more LoopCredits for this activity.");
+    if (feature === "voice" || feature === "interview") {
+      tx.db.prepare("INSERT INTO debits(account,request,feature,status,free,mock,judge,until) VALUES (?,?,?,'calling',0,0,0,?)")
+        .run(id, request, feature, tx.now + holdDuration);
+      return;
+    }
     const free = Math.min(cost, funds.free);
     const judge = Math.min(cost - free, funds.judge);
     const mock = cost - free - judge;
-    if (mock > funds.mock)
-      throw new CreditError(402, "insufficient", "You need more LoopCredits for this activity.");
     tx.db.prepare(`INSERT INTO debits(account,request,feature,status,free,mock,judge,until)
       VALUES (?,?,?,'held',?,?,?,?)`).run(id, request, feature, free, mock, judge, tx.now + holdDuration);
     post(tx, id, "start:" + request, feature, -free, -mock, -judge);
   });
 }
 
+// Only the last score and attempt count persist. Transcripts, coaching and
+// voice clips stay out of the database, including the admin ledger.
+export function lastInterview(account: string, track: string) {
+  return transaction(({ db }) => db.prepare(
+    "SELECT score, attempts FROM interview_results WHERE account=? AND track=?"
+  ).get(account, track) as { score: number; attempts: number } | undefined);
+}
+
+// A successful live answer costs one credit, even if the next question
+// never starts. The sequential counter and ledger event commit together.
+export function chargeVoiceQuestion(
+  id: string, request: string, question: number,
+  interview?: { track: string; score?: number },
+): void {
+  const feature = interview ? "interview" : "voice";
+  const last = price[feature];
+  if (!Number.isInteger(question) || question < 1 || question > last) badInput();
+  transaction(tx => {
+    const call = findHold(tx, id, request);
+    if (!call || call.feature !== feature) inactive();
+    const event = "voice:" + question + ":" + request;
+    if (tx.db.prepare("SELECT 1 FROM ledger WHERE account=? AND event=?").get(id, event)) return;
+    if (call.status !== "calling" || call.until <= tx.now ||
+        call.free + call.judge + call.mock !== question - 1) inactive();
+    const funds = balance(tx, id);
+    const free = Number(funds.free > 0);
+    const judge = Number(!free && funds.judge > 0);
+    const mock = 1 - free - judge;
+    if (mock > funds.mock) inactive();
+    post(tx, id, event, feature, -free, -mock, -judge);
+    if (interview && question === last) {
+      const { score, track } = interview;
+      if (score === undefined || !Number.isInteger(score) || score < 0 || score > 100) badInput();
+      tx.db.prepare(`INSERT INTO interview_results(account,track,attempts,score) VALUES (?,?,1,?)
+        ON CONFLICT(account,track) DO UPDATE SET attempts=attempts+1, score=excluded.score`)
+        .run(id, track, score);
+    }
+    tx.db.prepare("UPDATE debits SET free=free+?, judge=judge+?, mock=mock+?, status=?, until=? WHERE account=? AND request=?")
+      .run(free, judge, mock, question === last ? "done" : "calling", tx.now + holdDuration, id, request);
+  });
+}
+
+function isActive(hold: Hold) {
+  return hold.status === (hold.feature === "evaluation" ? "held" : "calling");
+}
+
 function activeHold(tx: Tx, id: string, request: string, feature: DebitFeature) {
   const hold = findHold(tx, id, request);
-  if (!hold || hold.status !== "held" || hold.until <= tx.now || hold.feature !== feature) inactive();
+  if (!hold || !isActive(hold) || hold.until <= tx.now || hold.feature !== feature) inactive();
   tx.db.prepare("UPDATE debits SET until=? WHERE account=? AND request=?")
     .run(tx.now + holdDuration, id, request);
   return hold;
@@ -265,7 +433,7 @@ function activeHold(tx: Tx, id: string, request: string, feature: DebitFeature) 
 export function requireDebit(id: string, request: string, feature: DebitFeature): void {
   transaction(tx => {
     activeHold(tx, id, request, feature);
-    checkBudget(tx);
+    checkBudget(tx, id);
   });
 }
 
@@ -282,7 +450,7 @@ export function finishDebit(id: string, request: string): void {
 export function reverseDebit(id: string, request: string): void {
   transaction(tx => {
     const hold = findHold(tx, id, request);
-    if (hold?.status === "held") reverse(tx, hold);
+    if (hold?.status === "held" || hold?.status === "calling") reverse(tx, hold);
   });
 }
 
@@ -293,7 +461,7 @@ function countProviderCall(tx: Tx, id: string, request: string, feature: DebitFe
     throw new CreditError(429, "retry", "This attempt has reached the voice retry limit.");
   // One private reply can be synthesized right after the completed evaluation.
   const replay = feature === "evaluation" && hold.status === "done" && !hold.replay;
-  if (!replay && hold.status !== "held") inactive();
+  if (!replay && !isActive(hold)) inactive();
   tx.db.prepare("UPDATE debits SET calls=calls+1,replay=?,until=? WHERE account=? AND request=?")
     .run(Number(replay), replay ? hold.until : tx.now + holdDuration, id, request);
 }
@@ -306,9 +474,9 @@ export function reserveSpend(context: SpendContext, amountMicros: number): strin
   const { userId: id, feature, requestId: request } = context;
   accountId(id);
   money(amountMicros);
-  if (!amountMicros || !["voice", "evaluation", "podcast"].includes(feature)) badInput();
+  if (!amountMicros || !["voice", "evaluation", "podcast", "interview"].includes(feature)) badInput();
   return transaction(tx => {
-    checkBudget(tx, amountMicros);
+    checkBudget(tx, id, amountMicros);
     if (feature !== "podcast") {
       if (!request) badInput();
       countProviderCall(tx, id, request, feature);
@@ -340,6 +508,18 @@ export function recordSavings(amountMicros: number): void {
 }
 
 export function creditReport(ids: string[]): CreditReport {
+  const features: CreditFeature[] = ["voice", "evaluation", "podcast", "interview"];
+  const adminId = ids.find(isCreditAdmin);
+  // A first visit to /admin must not create a database or activate accounts.
+  if (!statSync(join(dataDirectory(), "credits.sqlite"), { throwIfNoEntry: false })) {
+    const empty = features.map(feature => ({ feature, spentToday: 0, spentMonth: 0 }));
+    return {
+      day: indiaDay(Date.now()), enabled: false, dailyLimit: 0, available: 0, consumed: 0,
+      spentToday: 0, spentMonth: 0, savingsToday: 0, savingsMonth: 0, cacheHits: 0,
+      users: [], requests: [], features: empty,
+      adminUsage: adminId ? { spentToday: 0, spentMonth: 0, claimed: 0, features: empty } : undefined,
+    };
+  }
   return transaction(tx => {
     const { day, db } = tx;
     const { enabled, cap, left } = budget(tx);
@@ -354,23 +534,40 @@ export function creditReport(ids: string[]): CreditReport {
       spentToday: Number(row.today) / micros,
       spentMonth: Number(row.month) / micros,
     });
-    const users = [...new Set(ids)].map(id => {
-      activate(tx, id, false);
-      return {
-        id, ...snapshot(tx, id, enabled && left > 0),
-        ...amounts(perAccount.get(day, month, day, id)!),
-      };
-    });
-    const features = (["voice", "evaluation", "podcast"] as const).map(feature => ({
+    const legacy = !db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='topups'").get();
+    const active = db.prepare("SELECT 1 FROM ledger WHERE account=? AND kind='signup'");
+    const users = [...new Set(ids)].filter(id => active.get(id)).map(id => ({
+      id, ...snapshot(tx, id, enabled && left > 0, legacy),
+      ...amounts(perAccount.get(day, month, day, id)!),
+    }));
+    const requests = users.flatMap(({ id, pending }) => pending ? [{ id, ...pending }] : [])
+      .sort((a, b) => a.createdAt - b.createdAt);
+    const usage = features.map(feature => ({
       feature, ...amounts(perFeature.get(day, month, day, feature)!),
     }));
+    // Podcasts can incur API costs even before the account opens a wallet.
+    // Count the same spend rows as the global totals, including reservations.
+    let adminUsage: CreditReport["adminUsage"];
+    if (adminId) {
+      const byFeature = db.prepare(perFeature.sourceSQL + " AND account=?");
+      const claims = db.prepare(
+        "SELECT coalesce(sum(mock),0) amount FROM ledger WHERE account=? AND kind='admin'",
+      ).get(adminId);
+      adminUsage = {
+        ...amounts(perAccount.get(day, month, day, adminId)!),
+        claimed: Number(claims?.amount),
+        features: features.map(feature => ({
+          feature, ...amounts(byFeature.get(day, month, day, feature, adminId)!),
+        })),
+      };
+    }
     const cache = db.prepare(`
       SELECT coalesce(sum(CASE WHEN day=? THEN amount END),0) today,
         coalesce(sum(amount),0) month, coalesce(sum(hits),0) hits
       FROM savings WHERE day BETWEEN ? AND ?
     `).get(day, month, day)!;
     return {
-      day, enabled, dailyLimit: cap / micros, users, features,
+      day, enabled, dailyLimit: cap / micros, users, requests, features: usage, adminUsage,
       ...amounts(totals.get(day, month, day)!),
       savingsToday: Number(cache.today) / micros,
       savingsMonth: Number(cache.month) / micros,
@@ -378,5 +575,5 @@ export function creditReport(ids: string[]): CreditReport {
       available: users.reduce((n, u) => n + u.balance, 0),
       consumed: users.reduce((n, u) => n + u.consumed, 0),
     };
-  });
+  }, true);
 }

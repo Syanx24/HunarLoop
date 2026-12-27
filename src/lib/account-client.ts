@@ -1,7 +1,7 @@
-import type { Profile, Skill } from "@/lib/profile";
+import type { Profile, ProfileDetails, Skill } from "@/lib/profile";
 
 type Action =
-  | (Omit<Profile, "completed" | "readyForPractice" | "journey"> & {
+  | (Omit<Profile, "admin" | "accountId" | "completed" | "readyForPractice" | "journey"> & {
       action: "signup";
       password: string;
     })
@@ -21,6 +21,7 @@ type Action =
     }
   | { action: "login"; email: string; password: string }
   | { action: "logout" }
+  | ({ action: "editProfile" } & ProfileDetails)
   | {
       action: "update";
       skill: Skill;

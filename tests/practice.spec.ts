@@ -100,6 +100,14 @@ for (const [enabled, balance] of [[true, 6], [true, 0], [false, 6]] as const) {
     const start = page.getByRole("button", { name: "Start · 1 LoopCredit" });
     await expect(start).toBeVisible();
     await expect(start).toBeEnabled({enabled: enabled && balance > 0});
+    if (balance === 0) {
+      await start.press("Enter");
+      await expect(page.getByRole("alert")).toContainText("Insufficient balance. You need 1 LoopCredit");
+      await page.getByRole("button", { name: "Request credits" }).click();
+      await expect(page.getByRole("combobox", { name: "Credits to request" }).locator("option")).toHaveCount(10);
+      await expect(page.getByRole("button", { name: "Send request" })).toBeEnabled();
+      await expect(page.getByRole("button", { name: "Start recording" })).toHaveCount(0);
+    }
     await page.getByRole("button", { name: "Skip to free samples" }).click();
     await page.getByRole("button", { name: /your money back/ }).click();
     await expect(page.getByText("An unconfirmed promise")).toBeVisible();

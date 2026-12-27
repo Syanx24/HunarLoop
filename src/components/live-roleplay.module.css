@@ -109,7 +109,13 @@
   text-wrap: balance;
 }
 .offer button svg { flex-shrink: 0; }
-.offer button:disabled { background: var(--ink); opacity: 0.58; }
+.offer button:disabled, .offer button[aria-disabled="true"] {
+  background: var(--ink);
+  opacity: 0.56;
+  cursor: not-allowed;
+  transform: none;
+}
+.offer .note[role="alert"] { color: var(--accent); font-weight: 600; }
 .offer a { color: var(--pine); text-decoration: underline; }
 .guided {
   border-radius: 36px;
@@ -319,4 +325,28 @@
   .score { flex-basis: auto; display: flex; gap: 7px; align-items: center; aspect-ratio: auto; border-radius: 30px; padding: 8px 14px; }
   .score strong { font-size: 28px; }
   .report .actions { justify-content: center; }
+}
+
+.rounds {
+  display: grid;
+  gap: 7px;
+  list-style: none;
+  padding: 0;
+}
+.rounds li { display: flex; align-items: center; gap: 10px; font-weight: 600; }
+.rounds b {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  flex-shrink: 0;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: var(--lavender);
+}
+.rounds li:nth-child(2) b { background: var(--mint); }
+.rounds li:nth-child(3) b { background: var(--oat); }
+.scene[data-interview] .topline { flex-wrap: wrap; }
+.scene[data-interview] .topline span { white-space: nowrap; }
+@media (min-width: 850px) {
+  .criteria[data-interview-marks] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
