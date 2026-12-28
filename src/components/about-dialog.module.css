@@ -131,7 +131,6 @@ body:has(.dialog[open]) {
   --ring: var(--teal);
   --accent-text: var(--pine);
   --surface: #c2efdf;
-  --flip-time: 480ms;
   background: var(--surface);
   border-radius: clamp(17px, 3vw, 28px);
   display: grid;
@@ -154,7 +153,6 @@ body:has(.dialog[open]) {
   padding: clamp(3px, .55vw, 5px);
   position: relative;
   background: var(--ivory);
-  perspective: 840px;
 }
 .portrait::before, .portrait::after {
   content: "";
@@ -174,43 +172,16 @@ body:has(.dialog[open]) {
   width: 9%;
   rotate: 11deg;
 }
-.disc, .photo, .mascot {
-  display: block;
-  width: 100%;
-  height: 100%;
-  border-radius: 50%;
-}
-.disc {
-  position: relative;
-  transform-style: preserve-3d;
-}
-.photo, .mascot {
-  position: absolute;
-  inset: 0;
-  overflow: hidden;
-  backface-visibility: hidden;
-}
-.photo img {
-  object-fit: cover;
-  object-position: 50% 0%;
-}
-.profile[data-person="Sayan"] .photo img {
-  /* Keep the white frame of the supplied portrait outside the circle. */
-  transform: scale(1.075);
-  object-position: 50% 21%;
-}
 .mascot {
   display: grid;
   place-items: center;
-  background: var(--ivory);
-  transform: rotateY(180deg);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  overflow: hidden;
 }
 .mascot > svg {
   width: 75%;
   overflow: visible;
-}
-.portrait[aria-pressed="true"] .disc {
-  transform: rotateY(180deg);
 }
 .dialog .profile h3[lang="en"] {
   overflow-wrap: normal;
@@ -270,9 +241,6 @@ body:has(.dialog[open]) {
 @media (prefers-reduced-motion: no-preference) {
   .dialog[open] {
     animation: reveal 280ms var(--settle);
-  }
-  .disc {
-    transition: transform var(--flip-time) cubic-bezier(.22,.7,.23,1);
   }
   @keyframes reveal {
     from { opacity: 0; transform: translateY(12px) scale(.98); }

@@ -1,6 +1,5 @@
-import Image from "next/image";
 import { BadgeCheck, Headphones, MessagesSquare, Mic, X } from "lucide-react";
-import { useLayoutEffect, useRef, useState } from "react";
+import { useLayoutEffect, useRef } from "react";
 import { aboutStory } from "@/lib/about-story";
 import { aboutText } from "@/lib/about";
 import { htmlLanguage } from "@/lib/languages";
@@ -19,8 +18,8 @@ const products = [
 
 const team = aboutText.en;
 const people = [
-  { name: "Sayan Bhattacharjee", host: "Sayan", role: "Developer", photo: "/sayan.png" },
-  { name: "Parthika Ray", host: "Parthi", role: "UI & Design", photo: "/parthika.png" },
+  { name: "Sayan Bhattacharjee", host: "Sayan", role: "Developer" },
+  { name: "Parthika Ray", host: "Parthi", role: "UI & Design" },
 ] as const;
 
 // These are marks only. There are no public profile links yet.
@@ -43,29 +42,13 @@ function SocialMarks() {
 }
 
 function Profile({ person }: { person: (typeof people)[number] }) {
-  const [flipped, setFlipped] = useState(false);
-
   return (
     <article className={s.profile} data-person={person.host}>
-      <button
-        type="button"
-        className={s.portrait}
-        aria-label={person.name + " · " + team.mascot}
-        aria-pressed={flipped}
-        onPointerEnter={(e) => { if (e.pointerType === "mouse") setFlipped(true); }}
-        onPointerLeave={(e) => { if (e.pointerType === "mouse") setFlipped(false); }}
-        onClick={() => setFlipped((value) => !value)}
-        onBlur={() => setFlipped(false)}
-      >
-        <span className={s.disc}>
-          <span className={s.photo}>
-            <Image src={person.photo} alt={person.name} fill sizes="(max-width: 640px) 33vw, 188px" />
-          </span>
-          <span className={s.mascot}>
-            <HostCharacter name={person.host} waving={flipped} />
-          </span>
+      <div className={s.portrait} role="img" aria-label={person.name + " · " + team.mascot}>
+        <span className={s.mascot}>
+          <HostCharacter name={person.host} waving />
         </span>
-      </button>
+      </div>
       <h3 lang="en">{person.name}</h3>
       <strong lang="en">{person.role}</strong>
       <p>{team.course}</p>
