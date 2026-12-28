@@ -14,7 +14,7 @@ vi.mock("./postgres", () => ({
 
 const id = "a".repeat(32);
 const cookie = randomUUID();
-const path = directCalls.sales;
+const path = directCalls("bn").sales;
 const provider = vi.fn<typeof fetch>();
 let store: Awaited<ReturnType<typeof testDatabase>>;
 

@@ -22,10 +22,12 @@ export type InterviewPath = {
 export type CallPath = RolePath | InterviewPath;
 
 // Use the same three-turn scenarios and audio cache as milestone one.
-export const directCalls = {
-  communication: { skill: "communication", language: "en", lesson: 1 },
-  sales: { skill: "sales", language: "bn", lesson: 1 },
-} as const satisfies Record<RolePath["skill"], RolePath>;
+export function directCalls(salesLanguage: SpokenLanguage) {
+  return {
+    communication: { skill: "communication", language: "en", lesson: 1 },
+    sales: { skill: "sales", language: salesLanguage, lesson: 1 },
+  } as const satisfies Record<RolePath["skill"], RolePath>;
+}
 
 export type RoleCriterion = {
   label: string;

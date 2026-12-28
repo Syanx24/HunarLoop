@@ -9,6 +9,12 @@
   gap: 8px;
   flex-wrap: wrap;
 }
+.page :global(.display-language):has(select:disabled) {
+  opacity: .7;
+}
+.page :global(.display-language) select:disabled {
+  cursor: not-allowed;
+}
 .switcher {
   background: var(--ivory);
   border-radius: 28px;

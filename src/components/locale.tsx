@@ -60,7 +60,7 @@ export function PathLocale({ locale, supportLocale = locale, children }: {
   );
 }
 
-export function LanguagePicker() {
+export function LanguagePicker({ disabled = false }: { disabled?: boolean }) {
   const { locale, setLocale, t } = useLocale();
   return (
     <label className="display-language" title={t("App language")}>
@@ -69,6 +69,7 @@ export function LanguagePicker() {
       <ChevronDown size={14} aria-hidden />
       <select
         aria-label={t("App language")}
+        disabled={disabled}
         value={locale}
         data-app-language
         onChange={(event) => setLocale(event.currentTarget.value as SpokenLanguage)}

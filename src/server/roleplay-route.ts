@@ -97,7 +97,9 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
       // Only these two previews are public. A live call always belongs to
       // the authenticated sign-in. Guest cookies can only open guided calls.
       if (path.interview) return failure(403, "Open your learning path.");
-      const allowed = directCalls[path.skill];
+      // The schema already restricts Sales to the supported spoken languages.
+      // Communication and the preview lesson stay fixed for every request.
+      const allowed = directCalls(language)[path.skill];
       if (allowed.language !== language || allowed.lesson !== lesson)
         return failure(403, "This conversation is only available on the learning path.");
       if (accountId && cookie) {

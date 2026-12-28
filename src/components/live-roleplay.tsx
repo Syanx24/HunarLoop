@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight, Check, Keyboard, Mic, MicOff, Phone, PhoneOff, RotateCcw, Send, Square, Volume2,
@@ -28,6 +28,7 @@ type Props = (
 ) & {
   previousScore?: number;
   direct?: boolean;
+  onCallActiveChange?: (active: boolean) => void;
   step?: number;
   onPass?: (score: number) => void;
   onMistake?: (score?: number) => void;
@@ -123,7 +124,7 @@ function Readiness({
 }
 
 export function LiveRoleplay({
-  profile, lesson, step, interview, previousScore, onComplete, onPass, onMistake, onSkip, direct = false,
+  profile, lesson, step, interview, previousScore, onComplete, onPass, onMistake, onSkip, direct = false, onCallActiveChange,
 }: Props) {
   const { t, locale } = useLocale();
   const c = callText[locale];
@@ -158,6 +159,11 @@ export function LiveRoleplay({
     else onMistake?.(score);
   }, direct, gate.explain, earned);
   const report = call?.report;
+  // Keep a conversation, its recording and its feedback in one language.
+  const inCall = stage === "opening" || (!!call && !report);
+  useEffect(() => {
+    onCallActiveChange?.(inCall);
+  }, [inCall, onCallActiveChange]);
   if (call && report && interview) {
     const prior = report.previousScore ?? previous;
     return (

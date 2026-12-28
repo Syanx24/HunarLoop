@@ -6,11 +6,13 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { spokenLanguages, type Profile } from "@/lib/profile";
 import type { RolePath, RoleState } from "@/lib/roleplay";
+import { salesLesson } from "@/lib/sales";
 import { POST } from "@/app/api/account/roleplay/route";
 import { POST as directPost } from "@/app/api/practice/roleplay/route";
 import { currentProfile } from "./local-accounts";
 import { configureCredits, creditReport, wallet } from "./credits";
 import { startRole, findRole, reply } from "./roleplay";
+import { voices } from "./voices";
 
 vi.mock("server-only", () => ({}));
 vi.mock("./local-accounts", () => ({ currentProfile: vi.fn(), creditAccounts: () => ["learner"] }));
@@ -280,17 +282,18 @@ it("free calls stay local with a configured key, even with crafted actions or a 
   expect(wallet("learner").balance).toBe(20);
 });
 
+function direct(input: object, cookie = "") {
+  const body = JSON.stringify({ ...base, lesson: 1, ...input });
+  return directPost(new NextRequest(origin + "/api/practice/roleplay", {
+    method: "POST", body, headers: {
+      host, origin, cookie, "content-type": "application/json",
+      "content-length": String(Buffer.byteLength(body)),
+    },
+  }));
+}
+
 it("only permits guided guest previews and requires a fresh signed-in direct call", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
-  function direct(input: object, cookie = "") {
-    const body = JSON.stringify({ ...base, lesson: 1, ...input });
-    return directPost(new NextRequest(origin + "/api/practice/roleplay", {
-      method: "POST", body, headers: {
-        host, origin, cookie, "content-type": "application/json",
-        "content-length": String(Buffer.byteLength(body)),
-      },
-    }));
-  }
   const start = { kind: "start", live: true, requestId: randomUUID() };
   expect((await direct(start)).status).toBe(401);
   const guest = await direct({ kind: "start" });
@@ -328,6 +331,56 @@ function wav(rate: number) {
   return b;
 }
 
+async function microphoneRequest(route: "account" | "practice", path: RolePath, id: string, cookie: string) {
+  const form = new FormData();
+  for (const [k, v] of Object.entries({ ...path, id, kind: "transcribe" }))
+    form.set(k, String(v));
+  form.set("audio", new Blob([new Uint8Array(wav(16_000))], { type: "audio/wav" }), "mic.wav");
+  const body = new Request(origin, { method: "POST", body: form });
+  const data = await body.arrayBuffer();
+  return new NextRequest(origin + "/api/" + route + "/roleplay", {
+    method: "POST",
+    body: data,
+    headers: {
+      host, origin, cookie,
+      "content-type": body.headers.get("content-type")!,
+      "content-length": String(data.byteLength),
+    },
+  });
+}
+
+it.each(spokenLanguages)("uses the selected %s voice and microphone language for signed-in standalone Sales", async language => {
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  const path = { ...base, language, lesson: 1 };
+  const cookie = "hunarloop_session=A";
+  const lesson = salesLesson(language, path.lesson);
+  const start = await direct({ ...path, kind: "start", live: true, requestId: randomUUID() }, cookie);
+  expect(start.status).toBe(200);
+  const state: RoleState = await start.json();
+  expect(state.live).toBe(true);
+  expect(state.turns[0].prompt).toBe(lesson.opening);
+  expect(provider).not.toHaveBeenCalled();
+
+  provider.mockResolvedValueOnce(Response.json({ audios: [wav(24_000).toString("base64")] }));
+  const audio = await direct({ ...path, id: state.id, kind: "voice", turn: 0 }, cookie);
+  expect(audio.status).toBe(200);
+  expect(JSON.parse(String(provider.mock.calls[0][1]?.body))).toMatchObject({
+    speaker: voices[language][0],
+    language_code: language === "hinglish" ? "hi-IN" : language + "-IN",
+  });
+
+  const transcript = lesson.questions[0][0];
+  provider.mockResolvedValueOnce(Response.json({ transcript }));
+  const reply = await directPost(await microphoneRequest("practice", path, state.id, cookie));
+  expect(await reply.json()).toEqual({ text: transcript });
+  const speech = provider.mock.calls[1][1]?.body as FormData;
+  expect(speech.get("language_code")).toBe(language === "hinglish" ? "unknown" : language + "-IN");
+  expect(speech.get("mode")).toBe(language === "hinglish" ? "codemix" : "transcribe");
+  expect((await direct({ ...path, id: state.id, kind: "end" }, cookie)).status).toBe(200);
+  expect(wallet("learner")).toMatchObject({ balance: 20, spendable: 20, consumed: 0 });
+  expect(provider).toHaveBeenCalledTimes(2);
+});
+
 it("shares only authored voice prompts and accepts valid short microphone audio", async () => {
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
   provider.mockResolvedValueOnce(Response.json({ audios: [wav(24_000).toString("base64")] }));
@@ -340,21 +393,7 @@ it("shares only authored voice prompts and accepts valid short microphone audio"
     expect(response.status).toBe(200);
   }
   expect(provider).toHaveBeenCalledTimes(1);
-  const form = new FormData();
-  for (const [k, v] of Object.entries({ ...base, id, kind: "transcribe" }))
-    form.set(k, String(v));
-  form.set("audio", new Blob([new Uint8Array(wav(16_000))], { type: "audio/wav" }), "mic.wav");
-  const body = new Request(origin, { method: "POST", body: form });
-  const data = await body.arrayBuffer();
-  const result = await POST(new NextRequest(origin + "/api/account/roleplay", {
-    method: "POST",
-    body: data,
-    headers: {
-      host, origin, cookie: "hunarloop_session=B",
-      "content-type": body.headers.get("content-type")!,
-      "content-length": String(data.byteLength),
-    },
-  }));
+  const result = await POST(await microphoneRequest("account", base, id, "hunarloop_session=B"));
   expect(await result.json()).toEqual({ text: "কত অর্ডার আসবে?" });
   const stt = provider.mock.calls[1][1]?.body as FormData;
   expect(stt.get("language_code")).toBe("bn-IN");

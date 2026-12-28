@@ -1,5 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { expect, test, type Page } from "@playwright/test";
+import { callText } from "../src/lib/roleplay-copy";
+import { spokenLanguages } from "../src/lib/profile";
+import { nativeNames } from "../src/lib/languages";
 import { installSyntheticMic } from "./synthetic-mic";
 import { mockVoiceWallet } from "./voice-credit-fixture";
 
@@ -66,10 +69,13 @@ async function practise(page: Page, skill: Skill) {
   if (skill === "communication") {
     await expect(page.locator("[data-app-language]")).toHaveCount(0);
     await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  } else {
+    await page.locator("[data-app-language]").selectOption(language);
   }
   await checkWidth(page);
   await expect(scene.locator("[data-role-live]")).toBeDisabled();
   await scene.locator("[data-role-guided]").click();
+  if (skill === "sales") await expect(page.locator("[data-app-language]")).toBeDisabled();
   for (let turn = 1; turn <= 3; turn++) {
     await expect(scene.getByText(turn + " / 3", { exact: true })).toBeVisible();
     const prompt = scene.getByRole("heading", { level: 1 });
@@ -83,8 +89,29 @@ async function practise(page: Page, skill: Skill) {
     .toHaveText(/^(Readiness Gap Report|প্রস্তুতির রিপোর্ট)$/u);
   await expect(report.locator("progress")).toHaveCount(6);
   await expect(report.locator('blockquote[lang="' + language + '"]')).toHaveCount(6);
+  if (skill === "sales") await expect(page.locator("[data-app-language]")).toBeEnabled();
   await checkWidth(page);
 }
+
+test("standalone Sales follows the selected app language and leaves Communication in English", async ({ page }) => {
+  await page.goto("/practice/sales");
+  const picker = page.locator("[data-app-language]");
+  await expect(picker.locator("option")).toHaveCount(spokenLanguages.length);
+  for (const language of spokenLanguages) {
+    await picker.selectOption(language);
+    await expect(page.locator('[aria-current="page"] small')).toHaveText(nativeNames[language]);
+    await expect(page.locator("[data-roleplay] h1")).toHaveText(callText[language].sales);
+    await checkWidth(page);
+  }
+  await page.reload();
+  await expect(picker).toHaveValue("ml");
+  await page.locator('a[href="/practice/communication"]').click();
+  await expect(page.locator("[data-roleplay] h1")).toHaveText(callText.en.communication);
+  await expect(picker).toHaveCount(0);
+  await expect(page.locator('a[href="/practice/sales"] small')).toHaveText(nativeNames.ml);
+  await page.locator('a[href="/practice/sales"]').click();
+  await expect(picker).toHaveValue("ml");
+});
 
 for (const skill of ["communication", "sales"] as const) {
   test("guest can open " + skill + " directly and get feedback", async ({ page }) => {
@@ -117,14 +144,16 @@ for (const skill of ["communication", "sales"] as const) {
       await route.fulfill({ response: original, json: { ...await original.json(), live: true } });
     });
     await page.goto("/practice/" + skill);
+    if (skill === "sales") await page.locator("[data-app-language]").selectOption(language);
+    const copy = callText[language];
     const scene = page.locator("[data-roleplay]");
-    await expect(scene.getByRole("button", { name: "Start call · 1 LoopCredit per question" })).toBeEnabled();
+    await expect(scene.locator("[data-role-live]")).toBeEnabled();
     await page.screenshot({ path: info.outputPath(skill + ".png"), fullPage: true });
-    await scene.getByRole("button", { name: "Start call" }).click();
+    await scene.locator("[data-role-live]").click();
     await expect(scene).toHaveAttribute("data-stage", "ready");
-    await scene.getByRole("button", { name: "Tap to speak" }).click();
+    await scene.getByRole("button", { name: copy.talk }).click();
     await expect(scene.getByText("0:01 / 0:20")).toBeVisible();
-    await scene.getByRole("button", { name: "Stop", exact: true }).click();
+    await scene.getByRole("button", { name: copy.stop, exact: true }).click();
     await expect(scene.getByRole("textbox")).toHaveValue(text);
     expect(recorded).toBe(true);
   });

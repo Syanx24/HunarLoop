@@ -12,7 +12,7 @@ HunarLoop helps learners across India practise a skill in short, interactive ste
 
 [Open HunarLoop](https://hunarloop-seven.vercel.app) and choose **Sign up**. Use an email address you control and a unique password. During the hackathon, signup opens the roadmap immediately. No inbox confirmation or payment is required.
 
-Choose a skill, complete the first activity, then try the quiz and podcast. To try the conversation flow right away, sign in and open [English Communication](https://hunarloop-seven.vercel.app/practice/communication) or [Bengali Sales](https://hunarloop-seven.vercel.app/practice/sales). Guided responses are free. For live practice, choose **Start call**, allow microphone access and answer three times. Compare your feedback after a retry. Use fictional examples.
+Choose a skill, complete the first activity, then try the quiz and podcast. To try the conversation flow right away, sign in and open [English Communication](https://hunarloop-seven.vercel.app/practice/communication) or [Sales](https://hunarloop-seven.vercel.app/practice/sales). Standalone Sales starts in your app language. Use the language menu before a call to choose any of the ten languages for the customer, your replies and feedback. Guided responses are free. For live practice, choose **Start call**, allow microphone access and answer three times. Compare your feedback after a retry. Use fictional examples.
 
 ## Learning paths
 
@@ -63,7 +63,7 @@ npm run dev
 
 Open [HunarLoop](http://127.0.0.1:3000). Select the SQLite backend for an isolated offline run. Use a test email and a unique password. Local SQLite accounts have no email verification or password recovery. Built-in exercises, guided examples, transcripts and bundled recordings work without an API key.
 
-For direct practice, open the [refund callback](http://127.0.0.1:3000/practice), [English Communication](http://127.0.0.1:3000/practice/communication) or [Bengali Sales](http://127.0.0.1:3000/practice/sales). Guests can use guided examples. Live evaluation requires a signed-in account, sufficient credits and an enabled server budget.
+For direct practice, open the [refund callback](http://127.0.0.1:3000/practice), [English Communication](http://127.0.0.1:3000/practice/communication) or [multilingual Sales](http://127.0.0.1:3000/practice/sales). Guests can use guided examples. Live evaluation requires a signed-in account, sufficient credits and an enabled server budget.
 
 ## LoopCredits
 

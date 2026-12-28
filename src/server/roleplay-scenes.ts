@@ -359,6 +359,26 @@ const bnSales = [
   ],
 ];
 
+// The first discovery question selects the customer's reply before grading.
+// Keep English loanwords alongside local terms in mixed-language transcripts.
+function discovery(orders: RegExp, price: RegExp) {
+  return [
+    new RegExp(enSales[1][0].source + "|" + orders.source, "i"),
+    new RegExp(enSales[1][1].source + "|" + price.source, "i"),
+  ];
+}
+
+const discoverySigns: Partial<Record<SpokenLanguage, RegExp[]>> = {
+  hinglish: discovery(/ऑर्डर|पार्सल|parcels?/, /बजट|कीमत|खर्च|चिंता|दाम|kharch|keemat|kimat|chinta|daam/),
+  hi: discovery(/ऑर्डर|पार्सल/, /बजट|कीमत|क़ीमत|खर्च|चिंता|दाम|महंग|महँग/),
+  ta: discovery(/ஆர்டர்|பார்சல்/, /பட்ஜெட்|விலை|செலவ|கவலை|கட்டண/),
+  te: discovery(/ఆర్డ|పార్సిల్/, /బడ్జెట్|ధర|ఖర్చ|ఆందోళన|చింత/),
+  mr: discovery(/ऑर्डर|पार्सल/, /बजेट|किंमत|खर्च|चिंता|महाग/),
+  gu: discovery(/ઑર્ડર|ઓર્ડર|પાર્સલ/, /બજેટ|કિંમત|ખર્ચ|ચિંતા|ભાવ/),
+  kn: discovery(/ಆರ್ಡ|ಪಾರ್ಸೆಲ್/, /ಬಜೆಟ್|ಬೆಲೆ|ವೆಚ್ಚ|ಖರ್ಚ|ಚಿಂತೆ/),
+  ml: discovery(/ഓർഡ|ഓര്‍ഡ|പാഴ്സൽ/, /ബജറ്റ്|വില|ചെലവ|ആശങ്ക|തുക/),
+};
+
 // The written exercises follow Parthi's shop. Sayan plays the customer
 // in the second live milestone, including inflected names in the brief.
 function sayanBrief(language: SpokenLanguage, prompt: string) {
@@ -387,6 +407,7 @@ export function roleScene(path: RolePath) {
 
   const sales = salesLesson(path.language, i);
   const signs = path.language === "bn" ? bnSales[i] : [...enSales[i], conclusion[i]];
+  const questions = i === 1 ? discoverySigns[path.language] ?? signs : signs;
   const goal = [
     partner === "Sayan" ? sayanBrief(path.language, sales.prompt) : sales.prompt,
     "Basic · ₹199 · " + sales.plans[0],
@@ -400,7 +421,7 @@ export function roleScene(path: RolePath) {
     retry: language.unsure,
     example: question,
     distractor: sales.replies[(sales.answer + 1 + n) % 3][0],
-    signs: [signs[n]],
+    signs: [questions[n]],
   }));
   stages.push({
     prompt: language.decide,

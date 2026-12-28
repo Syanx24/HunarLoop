@@ -1,15 +1,17 @@
 import { expect, test, type Page } from "@playwright/test";
+import { callText } from "../src/lib/roleplay-copy";
+import { voiceCreditsCopy } from "../src/lib/voice-credits-copy";
 import type { RoleState } from "../src/lib/roleplay";
 import { mockVoiceWallet } from "./voice-credit-fixture";
 
 const scripts = {
   communication: {
-    language: "en",
+    language: "en" as const,
     prompts: ["What did you build?", "What was your part?", "Did it help?"],
     replies: ["We made a booking app.", "I designed the calendar.", "Conflicts fell by half."],
   },
   sales: {
-    language: "bn",
+    language: "bn" as const,
     prompts: ["কোন প্ল্যান নেব?", "মাসে ৩৫টি। আর কিছু?", "৪৫০ টাকা। আপনার পরামর্শ কী?"],
     replies: ["মাসে কত অর্ডার পান?", "আপনার বাজেট কত?", "প্রো নিলে সব অর্ডার নিতে পারবেন।"],
   },
@@ -124,7 +126,8 @@ async function start(page: Page, skill: keyof typeof scripts) {
     await route.fulfill({ json: state });
   });
   await page.goto("/practice/" + skill);
-  await page.getByRole("button", { name: "Start call · 1 LoopCredit per question", exact: true }).click();
+  if (skill === "sales") await page.locator("[data-app-language]").selectOption(language);
+  await page.locator("[data-role-live]").click();
   return { sent, voices, uploads };
 }
 
@@ -146,7 +149,7 @@ for (const skill of ["communication", "sales"] as const) {
     const report = page.locator("[data-role-report]");
     await expect(report).toBeVisible({ timeout: 15_000 });
     await expect(report).toContainText("Good attention to detail.");
-    await expect(report.locator("[data-call-cost]")).toHaveText("LoopCredits used · 3");
+    await expect(report.locator("[data-call-cost]")).toHaveText(voiceCreditsCopy[scripts[skill].language].used + " · 3");
     for (const answer of replies) await expect(report.locator("details")).toContainText(answer);
     expect(sent).toEqual(replies);
     expect(uploads).toEqual([true, true, true]);
@@ -179,11 +182,12 @@ test("mute and hang-up discard unsent speech", async ({ page }) => {
 test("silence pauses the mic without submitting a guessed answer", async ({ page }) => {
   test.setTimeout(45_000);
   const { sent, uploads } = await start(page, "sales");
+  const copy = callText[scripts.sales.language];
   await expect(page.locator("[data-roleplay]")).toHaveAttribute("data-stage", "listening", { timeout: 15_000 });
-  await expect(page.getByRole("main").getByRole("alert")).toContainText("No speech detected", { timeout: 18_000 });
-  await expect(page.getByRole("button", { name: "Unmute" })).toBeVisible();
+  await expect(page.getByRole("main").getByRole("alert")).toContainText(copy.noSpeech, { timeout: 18_000 });
+  await expect(page.getByRole("button", { name: copy.unmute })).toBeVisible();
   expect(await page.evaluate(() => (window as MicWindow).callMic.tracks[0].enabled)).toBe(false);
-  await page.getByRole("button", { name: "End call" }).click();
+  await page.getByRole("button", { name: copy.endCall }).click();
   expect(sent).toEqual([]);
   expect(uploads).toEqual([]);
 });
