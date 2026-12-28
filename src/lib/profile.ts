@@ -58,9 +58,9 @@ export function canOpenLesson(profile: Profile, lesson: number) {
     (profile.admin === true || lesson <= profile.completed);
 }
 
-export function interviewUnlocked(profile: Profile) {
-  return profile.admin === true ||
-    (position(profile) === activityCount && !profile.journey?.skipped?.length);
+// Admins may preview any lesson, but only earned progress waives interview fees.
+export function interviewEarned(profile: Profile) {
+  return position(profile) === activityCount && !profile.journey?.skipped?.length;
 }
 
 export function isVoiceStep(skill: Skill, step: number) {

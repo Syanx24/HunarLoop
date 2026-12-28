@@ -44,6 +44,7 @@ export function practicePartner(lesson: number) {
 export type RoleState = {
   id: string;
   live: boolean;
+  earnedInterview?: boolean;
   partner: ReturnType<typeof practicePartner>;
   mood: "neutral" | "interested" | "skeptical" | "satisfied";
   goal: string;

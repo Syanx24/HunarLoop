@@ -6,7 +6,7 @@ import {
   Pencil, Puzzle, RotateCcw, Star, Trophy, UserRound, Zap,
 } from "lucide-react";
 import {
-  activitiesPerLesson, activityCount, canOpenActivity, interviewUnlocked, progressStats, isVoiceStep, milestoneSize, position, treasureXP, type Profile, type ProfileDetails,
+  activitiesPerLesson, activityCount, canOpenActivity, interviewEarned, progressStats, isVoiceStep, milestoneSize, position, treasureXP, type Profile, type ProfileDetails,
 } from "@/lib/profile";
 import { interviewLabels } from "@/lib/interview-copy";
 import { minimumCredits } from "@/lib/credits";
@@ -107,10 +107,10 @@ export function Roadmap({ profile, error, start, onSkill, onSettings, onLogout, 
   }, [cursor, skill, language, locale, scrollTarget, completed]);
 
   const finished = completed === activityCount;
-  const canInterview = interviewUnlocked(profile);
-  const interviewHint = canInterview
-    ? interview.optional + " · " + minimumCredits.interview + " LoopCredits"
-    : cursor === activityCount ? interview.skipped : interview.locked;
+  const earnedInterview = interviewEarned(profile);
+  const interviewHint = earnedInterview ? interview.earned
+    : cursor === activityCount ? minimumCredits.interview + " LoopCredits · " + interview.skipped
+    : interview.early;
   const review = journey?.review.filter((step) => step < cursor) ?? [];
   const active = lessons[Math.floor(current / 4)];
   const label = (step: number) => skipped.includes(step) ? walletCopy[locale].skipped : isVoice(profile, step)
@@ -231,13 +231,13 @@ export function Roadmap({ profile, error, start, onSkill, onSettings, onLogout, 
         </div>
       </div>
       <button type="button" className={styles.interview} data-interview-entry
-        disabled={!canInterview || busy} onClick={onInterview}>
+        disabled={busy} onClick={onInterview}>
         <span><Mic size={21} aria-hidden /></span>
         <span>
           <strong>{interview.title}</strong>
           <small>{interviewHint}</small>
         </span>
-        {canInterview ? <ArrowRight size={21} aria-hidden /> : <LockKeyhole size={19} aria-hidden />}
+        <ArrowRight size={21} aria-hidden />
       </button>
       <section className={styles.trail}>
         <div className={styles.heading}>
@@ -328,7 +328,7 @@ export function Roadmap({ profile, error, start, onSkill, onSettings, onLogout, 
           name={course.name}
           levels={levels}
           admin={profile.admin}
-          canInterview={canInterview}
+          interviewHint={interviewHint}
           hasCalls={isVoice(profile, milestoneSize - 1)}
           onClose={() => setOverlay(null)}
         />

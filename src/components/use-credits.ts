@@ -95,12 +95,12 @@ function available(wallet: Wallet) {
   return wallet.spendable ?? wallet.balance;
 }
 
-export function usePaidStart(feature: DebitFeature, locale: SpokenLanguage) {
+export function usePaidStart(feature: DebitFeature, locale: SpokenLanguage, earnedInterview = false) {
   const { wallet, id, admin, reload, requestCredits } = useWallet();
   const [attempt, setAttempt] = useState(0);
   const [checking, setChecking] = useState(false);
   const hintId = useId();
-  const minimum = minimumCredits[feature];
+  const minimum = feature === "interview" && earnedInterview ? 0 : minimumCredits[feature];
   const balance = wallet ? available(wallet) : 0;
   const low = !!wallet && balance < minimum;
   const canStart = !!wallet?.enabled && balance >= minimum;

@@ -4,6 +4,7 @@ import { z } from "zod";
 import { request } from "./sarvam";
 import { withSpend } from "./meter";
 import { testDatabase } from "./test-database";
+import { voiceTransaction } from "./pg-credits";
 import {
   beginDebit, chargeVoiceQuestion, claimWelcome, configureCredits, creditReport, finishDebit,
   lastInterview, provisionJudge, recordSavings, requestTopUp, requireDebit, reserveSpend,
@@ -111,6 +112,56 @@ describe("Postgres LoopCredits", { timeout: 30_000 }, () => {
       expect(await lastInterview(learner, track)).toEqual({ attempts, score });
     }
     expect((await wallet(learner)).consumed).toBe(12);
+  });
+
+  it("keeps earned interview answers sequential, free and metered even with an empty wallet", async () => {
+    const requestId = randomUUID();
+    const context = { userId: learner, requestId, feature: "interview" } as const;
+    const track = "sales:bn";
+    const start = () => voiceTransaction(learner, requestId, (_, debit) => debit.begin("interview", true));
+    await expect(start()).rejects.toMatchObject({ code: "disabled" });
+    await configureCredits(true, 0.01);
+    await expect(voiceTransaction(learner, requestId, (_, debit) => debit.begin("voice", true)))
+      .rejects.toMatchObject({ code: "invalid" });
+    for (let i = 0; i < 20; i++) {
+      const id = randomUUID();
+      await beginDebit(learner, id, "evaluation");
+      await finishDebit(learner, id);
+    }
+    const before = await wallet(learner);
+    expect(before.balance).toBe(0);
+    await expect(beginDebit(learner, requestId, "interview")).rejects.toMatchObject({ code: "insufficient" });
+    await start();
+    await expect(start()).rejects.toMatchObject({ code: "duplicate" });
+    const answer = (n: number, score?: number) =>
+      voiceTransaction(learner, requestId, (_, debit) => debit.charge(n, { track, score }));
+    await expect(answer(2)).rejects.toMatchObject({ code: "inactive" });
+    await settleSpend(await reserveSpend(context, 9_000));
+    await expect(reserveSpend(context, 1_001)).rejects.toMatchObject({ code: "budget" });
+    await Promise.all([answer(1), answer(1)]);
+    for (let n = 2; n <= 5; n++) await answer(n);
+    await expect(answer(6)).rejects.toMatchObject({ code: "invalid" });
+    await answer(6, 84);
+    await answer(6, 56);
+    expect(await lastInterview(learner, track)).toEqual({ attempts: 1, score: 84 });
+    expect(await wallet(learner)).toEqual(before);
+    expect((await creditReport([learner])).features.find(f => f.feature === "interview")?.spentToday).toBe(0.009);
+  });
+
+  it("isolates earned price by account and attempt while paid interviews reserve normally", async () => {
+    await configureCredits(true, 1);
+    const key = randomUUID();
+    const track = "aiml:python";
+    await voiceTransaction(learner, key, (_, debit) => debit.begin("interview", true));
+    await beginDebit(learner, randomUUID(), "interview");
+    await beginDebit(other, key, "interview");
+    await chargeVoiceQuestion(learner, key, 1, { track });
+    await chargeVoiceQuestion(other, key, 1, { track });
+    expect(await wallet(learner)).toMatchObject({ balance: 20, spendable: 14, consumed: 0 });
+    expect(await wallet(other)).toMatchObject({ balance: 19, spendable: 14, consumed: 1 });
+    await reverseDebit(learner, key);
+    await expect(chargeVoiceQuestion(learner, key, 2, { track })).rejects.toMatchObject({ code: "inactive" });
+    expect((await wallet(learner)).history.map(e => e.kind)).toEqual(["signup"]);
   });
 
   it("counts in-flight reservations across accounts, preserves settled costs on refunds and respects the emergency stop", async () => {

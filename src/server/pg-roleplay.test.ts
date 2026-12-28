@@ -145,14 +145,21 @@ describe("Postgres roleplay", { timeout: 40_000 }, () => {
     await withRole(cookie, path, first.id, id, endRole);
   });
 
-  it("recovers from an interview grading failure and commits a six-answer report exactly once", async () => {
+  it.each([false, true])("recovers from grading failure and commits the report once (earned=%s)", async earnedInterview => {
     const interview: CallPath = { skill: "dsa", language: "en", interview: "cpp" };
-    const first = await startRole(cookie, interview, charge());
+    const attempt = { ...charge(), earnedInterview };
+    const first = await startRole(cookie, interview, attempt);
+    expect(!!first.earnedInterview).toBe(earnedInterview);
+    if (!earnedInterview) {
+      await expect(startRole(cookie, interview, { ...attempt, earnedInterview: true }))
+        .rejects.toMatchObject({ status: 409 });
+    }
+    const spendable = earnedInterview ? 20 : 14;
     const text = "We can walk the array.";
     const answer = (turn: number) => withRole(cookie, interview, first.id, id, s => reply(s, turn, text));
     provider.mockResolvedValueOnce(Response.json({}, { status: 503 }));
     await expect(answer(0)).rejects.toThrow();
-    expect(await wallet(id)).toMatchObject({ consumed: 0, spendable: 14 });
+    expect(await wallet(id)).toMatchObject({ consumed: 0, spendable });
     for (let i = 0; i < 6; i++) {
       const content = JSON.stringify({
         first: true, second: true, reasoning: true, clarity: true, quote: text,
@@ -162,7 +169,7 @@ describe("Postgres roleplay", { timeout: 40_000 }, () => {
       await answer(i);
     }
     expect((await answer(5)).report?.score).toBe(100);
-    expect(await wallet(id)).toMatchObject({ consumed: 6, spendable: 14 });
+    expect(await wallet(id)).toMatchObject({ consumed: earnedInterview ? 0 : 6, spendable });
     expect(await lastInterview(id, "dsa:cpp")).toMatchObject({ score: 100, attempts: 1 });
     expect(provider).toHaveBeenCalledTimes(7);
   });

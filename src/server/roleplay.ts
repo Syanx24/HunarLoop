@@ -23,7 +23,7 @@ export class RoleError extends Error {
   }
 }
 
-type Charge = { userId: string; requestId: string };
+type Charge = { userId: string; requestId: string; earnedInterview?: boolean };
 
 type Session = {
   owner: string;
@@ -72,6 +72,14 @@ async function scenario(path: CallPath, charge?: Charge) {
   return { interview: true, path, scene: interviewCase(path, track, await lastInterview(charge.userId, track)) } as const;
 }
 
+// A lost paid Start response may be retried after another tab finishes
+// Advanced. Never resume the old paid hold from a free interview preview.
+function resumeStart(state: RoleState, charge: Charge) {
+  if (charge.earnedInterview && !state.earnedInterview)
+    throw new RoleError(409, "Start a new interview from your learning path.");
+  return state;
+}
+
 export async function startRole(cookie: string, path: CallPath, charge?: Charge, accountId = charge?.userId ?? null): Promise<RoleState> {
   const persistent = cloudEnabled();
   if (!persistent) prune();
@@ -82,12 +90,12 @@ export async function startRole(cookie: string, path: CallPath, charge?: Charge,
     // Retry a lost Start response without creating another hold or another call.
     for (const session of sessions.values()) {
       if (session.charge?.userId === charge.userId && session.charge.requestId === charge.requestId) {
-        return findRole(cookie, path, session.state.id).state;
+        return resumeStart(findRole(cookie, path, session.state.id).state, charge);
       }
     }
     // Keep the SQLite debit and insertion into the in-process map synchronous.
     // A second Start must not see a hold before the new session is available.
-    beginLocalDebit(charge.userId, charge.requestId, context.interview ? "interview" : "voice");
+    beginLocalDebit(charge.userId, charge.requestId, context.interview ? "interview" : "voice", charge.earnedInterview);
   }
   if (!persistent && sessions.size >= 64) {
     // Keep the finite free demo pool from evicting live calls.
@@ -101,6 +109,7 @@ export async function startRole(cookie: string, path: CallPath, charge?: Charge,
   const state: RoleState = {
     id: randomUUID(),
     live: !!charge,
+    ...(charge?.earnedInterview && { earnedInterview: true }),
     partner: scene.partner,
     mood: "neutral",
     goal: scene.goal,
@@ -203,8 +212,8 @@ async function createPersistentRole(s: Session, accountId: string | null) {
       select id,turn,account_id,request_id,state from roleplay_sessions
       where account_id=$1 and request_id=$2 and expires_at>clock_timestamp()`,
       [charge.userId, charge.requestId]);
-    if (previous) return restore(previous, s.owner, path).state;
-    await debit.begin(s.interview ? "interview" : "voice");
+    if (previous) return resumeStart(restore(previous, s.owner, path).state, charge);
+    await debit.begin(s.interview ? "interview" : "voice", charge.earnedInterview);
     return insert(db);
   });
 }

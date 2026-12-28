@@ -42,7 +42,7 @@ Communication and Sales offer three-turn calls. Select **Start call** and allow 
 
 The **Readiness Gap Report** shows evidence from your answers, missed points, suggested wording and a comparison with the previous attempt. The 100 points cover clarity (15), grammar (10), empathy (15), problem-solving (20), relevance (15) and task accuracy (25). The report assesses transcripts without rating pronunciation.
 
-The optional **Grand Interview** unlocks after completing all 24 activities, including any previously skipped steps. Each of the four paths has six questions, two per milestone, with up to 30 seconds per answer. The interview scores task completion, reasoning and clarity separately from the three-turn call rubric.
+On all four paths, you can take the optional **Grand Interview** early with LoopCredits. Complete all 24 activities through Advanced, including any skipped steps, to take it and retry for free on that path. Opening the interview details costs nothing and leaves your lesson progress unchanged. Each interview has six questions, two per milestone, with up to 30 seconds per answer. It scores task completion, reasoning and clarity separately from the three-turn call rubric.
 
 ### Help and support
 
@@ -74,7 +74,8 @@ XP measures progress. LoopCredits pay for individual evaluations. A new account 
 | Exercises, guided practice, transcripts and podcast playback | 0 | Free |
 | Custom refund callback | 1 | 1 per successful evaluation |
 | Three-turn call | 3 | 1 per successfully evaluated answer |
-| Grand Interview | 6 | 1 per successfully evaluated answer |
+| Grand Interview before finishing the path | 6 | 1 per successfully evaluated answer |
+| Grand Interview after finishing the path | 0 | Free, including retakes |
 
 **Skip for free** advances past eligible activities without awarding a score, XP or completion. Return later to earn the rewards. Replays and failed evaluations are free. Ending a call early keeps charges for answers already evaluated. Provider usage, including new podcast generation, counts against the shared daily limit even when the learner pays no credits.
 

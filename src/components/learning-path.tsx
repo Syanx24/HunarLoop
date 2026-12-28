@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { LoadingScreen } from "./loop-mark";
 import { interviewLabels } from "@/lib/interview-copy";
-import { activityCount, canOpenActivity, interviewUnlocked, milestoneSize, position, progressStats, spokenLanguages, treasureXP, type Profile, type Skill, type SpokenLanguage } from "@/lib/profile";
+import { activityCount, canOpenActivity, interviewEarned, milestoneSize, position, progressStats, spokenLanguages, treasureXP, type Profile, type Skill, type SpokenLanguage } from "@/lib/profile";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
 import { Roadmap, isVoice } from "./roadmap";
@@ -218,7 +218,7 @@ function LoadedPath({ profile, setProfile, preferred }: {
   const cursor = position(profile);
   const leave = () => open("path");
   function interview() {
-    if (!busy && interviewUnlocked(profile)) open("interview");
+    if (!busy) open("interview");
   }
   function start(index: number, call = false) {
     if (busy || !canOpenActivity(profile, index)) return;
@@ -305,7 +305,7 @@ function LoadedPath({ profile, setProfile, preferred }: {
           <p>{t("Milestone")} {unit + 1} · {t("Completed")}</p>
           <h1>{course.milestones[unit]}</h1>
           <strong>{t("Milestone reward")} · +{treasureXP} XP</strong>
-          {interviewUnlocked(profile) && (
+          {interviewEarned(profile) && (
             <button className="pill" onClick={interview}>
               {interviewLabels[locale].title} <ArrowRight size={18} aria-hidden />
             </button>

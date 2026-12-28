@@ -7,7 +7,7 @@ import {
 } from "lucide-react";
 import { InlineCreditRequest } from "./credit-wallet";
 import { LoopMark } from "./loop-mark";
-import type { Profile, SpokenLanguage } from "@/lib/profile";
+import { interviewEarned, type Profile, type SpokenLanguage } from "@/lib/profile";
 import { interviewLabels } from "@/lib/interview-copy";
 import { localizedLanguageName, skillById } from "./skills";
 import { minimumCredits } from "@/lib/credits";
@@ -22,8 +22,10 @@ import { usePaidStart } from "./use-credits";
 import { voiceCreditsCopy } from "@/lib/voice-credits-copy";
 import s from "./live-roleplay.module.css";
 
-type Props = ({ interview: true; lesson?: never } | { interview?: false; lesson: number }) & {
-  profile: Pick<Profile, "skill" | "language">;
+type Props = (
+  | { interview: true; lesson?: never; profile: Profile }
+  | { interview?: false; lesson: number; profile: Pick<Profile, "skill" | "language"> }
+) & {
   previousScore?: number;
   direct?: boolean;
   step?: number;
@@ -129,7 +131,8 @@ export function LiveRoleplay({
   const feature = interview ? "interview" : "voice";
   const questions = minimumCredits[feature];
   const limit = callSeconds[feature];
-  const gate = usePaidStart(feature, locale);
+  const earned = interview && interviewEarned(profile);
+  const gate = usePaidStart(feature, locale, earned);
   const { wallet, canStart, low } = gate;
   const path: CallPath = interview
     ? { skill: profile.skill, interview: profile.language, language: locale }
@@ -153,7 +156,7 @@ export function LiveRoleplay({
     if (interview) return;
     if (score >= pass) onPass?.(score);
     else onMistake?.(score);
-  }, direct, gate.explain);
+  }, direct, gate.explain, earned);
   const report = call?.report;
   if (call && report && interview) {
     const prior = report.previousScore ?? previous;
@@ -161,7 +164,7 @@ export function LiveRoleplay({
       <main className={s.report} data-interview-report>
         <section className={s.summary} data-pass={report.score >= pass} aria-live="polite">
           <div>
-            <p>{track} · {labels.used} · {report.liveTurns}</p>
+            <p data-call-cost>{track} · {labels.used} · {call.earnedInterview ? 0 : report.liveTurns}</p>
             <h1>{copy.title}</h1>
             <p data-coaching>{report.coaching}</p>
             {prior !== undefined && <strong>{c.previous} {prior} ({report.score > prior ? "+" : ""}{report.score - prior})</strong>}
@@ -274,15 +277,18 @@ export function LiveRoleplay({
                   else if (canStart) void startLive();
                 }}>
                 <Phone size={18} aria-hidden />
-                {stage === "opening" ? status : c.start + " · " + labels.rate}
+                {stage === "opening" ? status : c.start + " · " + (earned ? labels.free : labels.rate)}
               </button>
               <p className={s.note} id={gate.hintId} key={gate.attempt}
                 role={gate.warning ? "alert" : undefined}>
                 {!wallet && direct ? <Link href="/login">{labels.signIn}</Link>
                   : low ? gate.message
                   : !wallet?.enabled ? labels.offline
-                  : labels.billing(questions)}
+                  : earned ? copy.earnedDetail : labels.billing(questions)}
               </p>
+              {interview && !earned && (
+                <p className={s.note}>{profile.journey?.skipped?.length ? copy.skipped : copy.locked}</p>
+              )}
             </div>
             <InlineCreditRequest low={low} admin={gate.admin} wallet={wallet} id={gate.id} requestCredits={gate.requestCredits} />
             <div className={s.actions}>

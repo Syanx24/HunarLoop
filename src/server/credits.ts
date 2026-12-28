@@ -210,6 +210,7 @@ function spendable({ db, now }: Tx, id: string, total: number) {
   const reserved = db.prepare(`
     SELECT coalesce(sum((CASE feature WHEN 'interview' THEN ? ELSE ? END) - free - mock - judge), 0) AS amount
     FROM debits WHERE account=? AND status='calling' AND until>?
+      AND NOT EXISTS (SELECT 1 FROM ledger WHERE account=debits.account AND event='earned:' || debits.request)
   `).get(price.interview, price.voice, id, now);
   return Math.max(0, total - Number(reserved?.amount));
 }
@@ -344,8 +345,9 @@ function inactive(): never {
   throw new CreditError(409, "inactive", "This practice attempt is no longer active.");
 }
 
-export function beginDebit(id: string, request: string, feature: DebitFeature): void {
+export function beginDebit(id: string, request: string, feature: DebitFeature, earnedInterview = false): void {
   if (feature !== "voice" && feature !== "evaluation" && feature !== "interview") badInput();
+  if (earnedInterview && feature !== "interview") badInput();
   transaction(tx => {
     activate(tx, id);
     if (findHold(tx, id, request))
@@ -359,12 +361,15 @@ export function beginDebit(id: string, request: string, feature: DebitFeature): 
     if (Number(failures?.total) >= 3)
       throw new CreditError(429, "attempts", "Try guided practice or return tomorrow.");
     const funds = balance(tx, id);
-    const cost = price[feature];
+    const cost = earnedInterview ? 0 : price[feature];
     if (spendable(tx, id, funds.free + funds.judge + funds.mock) < cost)
       throw new CreditError(402, "insufficient", "You need more LoopCredits for this activity.");
     if (feature === "voice" || feature === "interview") {
       tx.db.prepare("INSERT INTO debits(account,request,feature,status,free,mock,judge,until) VALUES (?,?,?,'calling',0,0,0,?)")
         .run(id, request, feature, tx.now + holdDuration);
+      // Pin the price to this call, including retries. Zero-value events are
+      // private bookkeeping and never appear in the learner's wallet history.
+      if (earnedInterview) post(tx, id, "earned:" + request, "interview", 0);
       return;
     }
     const free = Math.min(cost, funds.free);
@@ -384,8 +389,8 @@ export function lastInterview(account: string, track: string) {
   ).get(account, track) as { score: number; attempts: number } | undefined);
 }
 
-// A successful live answer costs one credit, even if the next question
-// never starts. The sequential counter and ledger event commit together.
+// Paid calls settle one credit per answer. Earned calls still record every
+// turn for sequencing and deduplication, without moving any credits.
 export function chargeVoiceQuestion(
   id: string, request: string, question: number,
   interview?: { track: string; score?: number },
@@ -397,14 +402,21 @@ export function chargeVoiceQuestion(
     const call = findHold(tx, id, request);
     if (!call || call.feature !== feature) inactive();
     const event = "voice:" + question + ":" + request;
-    if (tx.db.prepare("SELECT 1 FROM ledger WHERE account=? AND event=?").get(id, event)) return;
-    if (call.status !== "calling" || call.until <= tx.now ||
-        call.free + call.judge + call.mock !== question - 1) inactive();
-    const funds = balance(tx, id);
-    const free = Number(funds.free > 0);
-    const judge = Number(!free && funds.judge > 0);
-    const mock = 1 - free - judge;
-    if (mock > funds.mock) inactive();
+    const recorded = tx.db.prepare("SELECT 1 FROM ledger WHERE account=? AND event=?");
+    if (recorded.get(id, event)) return;
+    if (call.status !== "calling" || call.until <= tx.now) inactive();
+    const earned = interview && recorded.get(id, "earned:" + request);
+    let free = 0, judge = 0, mock = 0;
+    if (earned) {
+      if (question > 1 && !recorded.get(id, "voice:" + (question - 1) + ":" + request)) inactive();
+    } else {
+      if (call.free + call.judge + call.mock !== question - 1) inactive();
+      const funds = balance(tx, id);
+      free = Number(funds.free > 0);
+      judge = Number(!free && funds.judge > 0);
+      mock = 1 - free - judge;
+      if (mock > funds.mock) inactive();
+    }
     post(tx, id, event, feature, -free, -mock, -judge);
     if (interview && question === last) {
       const { score, track } = interview;

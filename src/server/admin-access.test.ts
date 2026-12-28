@@ -9,7 +9,7 @@ import { GET as dashboard } from "@/app/api/account/credits/admin/route";
 import { GET as preview, POST as podcast } from "@/app/api/account/podcast/route";
 import { POST as call } from "@/app/api/account/roleplay/route";
 import type { AdminReport } from "@/lib/credits";
-import { activityCount, canOpenActivity, interviewUnlocked, position } from "@/lib/profile";
+import { activityCount, canOpenActivity, interviewEarned, position } from "@/lib/profile";
 import { configureCredits, requestTopUp, reserveSpend, settleSpend, wallet } from "./credits";
 import { changeAccount, creditAccounts, currentProfile } from "./local-accounts";
 import { cookieName } from "./local-request";
@@ -91,8 +91,8 @@ it("allows testing all four paths without skipping earned progress or trusting r
       expect(canOpenActivity(normal, i)).toBe(i === 0);
     }
     expect(canOpenActivity(admin, activityCount)).toBe(false);
-    expect(interviewUnlocked(admin)).toBe(true);
-    expect(interviewUnlocked(normal)).toBe(false);
+    expect(interviewEarned(admin)).toBe(false);
+    expect(interviewEarned(normal)).toBe(false);
     const test = { action: "activity", ...path, step: 23, result: "pass", score: 93 };
     await expect(changeAccount(test, learner.token)).rejects.toMatchObject({ status: 409 });
     await expect(changeAccount(test, owner.token)).resolves.toEqual({ profile: admin });
@@ -104,12 +104,16 @@ it("allows testing all four paths without skipping earned progress or trusting r
     expect(position(currentProfile(owner.token)!)).toBe(0);
     const interview = { kind: "start", live: true, requestId: randomUUID(),
       skill: path.skill, interview: path.language, language: path.skill === "sales" ? "bn" : "en" };
-    expect((await call(request(learner.token, "roleplay", interview))).status).toBe(403);
     configureCredits(true, 20);
+    const early = await call(request(learner.token, "roleplay", interview));
+    expect(early.status).toBe(200);
+    expect(wallet(learner.id).spendable).toBe(14);
     const opened = await call(request(owner.token, "roleplay", interview));
     expect(opened.status).toBe(200);
     const { id } = await opened.json();
     const end = { kind: "end", id, skill: path.skill, language: interview.language, interview: path.language };
+    expect((await call(request(learner.token, "roleplay", { ...end, id: (await early.json()).id }))).status).toBe(200);
+    expect(wallet(learner.id).spendable).toBe(20);
     expect((await call(request(owner.token, "roleplay", end))).status).toBe(200);
     expect(wallet(owner.id).spendable).toBe(20);
   }
@@ -121,7 +125,7 @@ it("allows testing all four paths without skipping earned progress or trusting r
   expect((await changeAccount(pass, owner.token)).profile?.journey).toMatchObject({ cursor: 1, xp: 10 });
   vi.stubEnv("HUNARLOOP_ADMIN_ID", "");
   const revoked = currentProfile(owner.token)!;
-  expect(interviewUnlocked(revoked)).toBe(false);
+  expect(interviewEarned(revoked)).toBe(false);
   expect(canOpenActivity(revoked, 23)).toBe(false);
   expect((await call(request(owner.token, "roleplay", voice))).status).toBe(409);
   expect(provider).not.toHaveBeenCalled();

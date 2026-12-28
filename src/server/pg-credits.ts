@@ -152,7 +152,9 @@ const balances = `
   join lateral (
     select coalesce(sum(free+mock+judge),0)::int as consumed,
       coalesce(sum((case feature when 'interview' then $2::int else $3::int end)-free-mock-judge)
-        filter (where status='calling' and expires_at>statement_timestamp()),0)::int as reserved
+        filter (where status='calling' and expires_at>statement_timestamp()
+          and not exists(select 1 from ledger l where l.account_id=debits.account_id
+            and l.event='earned:'||debits.request_id)),0)::int as reserved
     from debits where account_id=a.account_id and status in ('calling','done')
   ) d on true`;
 
@@ -307,12 +309,13 @@ function allocate(funds: Balance, cost: number) {
   return { free, mock, judge };
 }
 
-export async function beginDebit(id: string, request: string, feature: DebitFeature) {
+export async function beginDebit(id: string, request: string, feature: DebitFeature, earnedInterview = false) {
   if (feature !== "voice" && feature !== "interview" && feature !== "evaluation") invalid();
-  return account(id, db => beginDebitTx(db, id, request, feature));
+  return account(id, db => beginDebitTx(db, id, request, feature, earnedInterview));
 }
 
-async function beginDebitTx(db: Db, id: string, request: string, feature: DebitFeature) {
+async function beginDebitTx(db: Db, id: string, request: string, feature: DebitFeature, earnedInterview = false) {
+  if (earnedInterview && feature !== "interview") invalid();
   await activate(db, id);
   if (await hold(db, id, request)) {
     throw new CreditError(409, "duplicate", "This practice attempt has already started.");
@@ -324,7 +327,7 @@ async function beginDebitTx(db: Db, id: string, request: string, feature: DebitF
     where s.account_id=$1 and s.day=$2 and s.amount_micros>0 and d.status='reversed'`, [id, day]);
   if (failed.attempts >= 3) throw new CreditError(429, "attempts", "Try guided practice or return tomorrow.");
   const funds = await balance(db, id);
-  if (funds.free + funds.mock + funds.judge - funds.reserved < price[feature]) {
+  if (!earnedInterview && funds.free + funds.mock + funds.judge - funds.reserved < price[feature]) {
     throw new CreditError(402, "insufficient", "You need more LoopCredits for this activity.");
   }
   const upfront = feature === "evaluation";
@@ -333,7 +336,11 @@ async function beginDebitTx(db: Db, id: string, request: string, feature: DebitF
     insert into debits(account_id,request_id,feature,status,free,mock,judge,expires_at)
     values ($1,$2,$3,$4,$5,$6,$7,clock_timestamp()+interval '20 minutes')`,
     [id, request, feature, upfront ? "held" : "calling", free, mock, judge]);
-  if (upfront) {
+  // Freeze the server's earned price at start, including across worker changes.
+  // Zero-value entries stay out of wallet history and never reserve credits.
+  if (earnedInterview) {
+    await db.query("insert into ledger(account_id,event,kind) values ($1,$2,'interview')", [id, "earned:" + request]);
+  } else if (upfront) {
     await db.query(`
       insert into ledger(account_id,event,kind,free,mock,judge) values ($1,$2,$3,$4,$5,$6)`,
       [id, "start:" + request, feature, -free, -mock, -judge]);
@@ -364,10 +371,22 @@ async function chargeVoiceQuestionTx(
   const attempt = await hold(db, id, request);
   if (!attempt || attempt.feature !== feature) inactive();
   const event = "voice:" + question + ":" + request;
+  // Earned answers have no monetary counter. Read the exact event keys for
+  // this request under the same account lock used for committing the turn.
+  let earned = false;
+  let answered = attempt.charged;
+  if (interview && !answered) {
+    const marker = "earned:" + request;
+    const turns = Array.from({ length: last }, (_, i) => "voice:" + (i + 1) + ":" + request);
+    const { rows } = await db.query<{ event: string }>(
+      "select event from ledger where account_id=$1 and event=any($2::text[])", [id, [marker, ...turns]]);
+    earned = rows.some(row => row.event === marker);
+    if (earned) answered = rows.length - 1;
+  }
   // Only already committed, sequential turns can be retried at no cost.
-  if (attempt.charged >= question) return;
-  if (attempt.status !== "calling" || !attempt.active || attempt.charged !== question - 1) inactive();
-  const { free, mock, judge } = allocate(await balance(db, id), 1);
+  if (answered >= question) return;
+  if (attempt.status !== "calling" || !attempt.active || answered !== question - 1) inactive();
+  const { free, mock, judge } = earned ? { free: 0, mock: 0, judge: 0 } : allocate(await balance(db, id), 1);
   await db.query(`insert into ledger(account_id,event,kind,free,mock,judge)
     values ($1,$2,$3,$4,$5,$6)`, [id, event, feature, -free, -mock, -judge]);
   if (interview && question === last) {
@@ -385,14 +404,14 @@ async function chargeVoiceQuestionTx(
 // Serialize call starts and turn commits with wallet changes. The roleplay
 // callback may throw its own safe 409/410 error, which must reach its route.
 export function voiceTransaction<T>(id: string, request: string, run: (db: Db, debit: {
-  begin(feature: "voice" | "interview"): Promise<void>;
+  begin(feature: "voice" | "interview", earnedInterview?: boolean): Promise<void>;
   charge(question: number, interview?: { track: string; score?: number }): Promise<void>;
   reverse(): Promise<void>;
 }) => Promise<T>) {
   return transaction(async db => {
     await lockAccount(db, id);
     return run(db, {
-      begin: feature => beginDebitTx(db, id, request, feature),
+      begin: (feature, earnedInterview) => beginDebitTx(db, id, request, feature, earnedInterview),
       charge: (question, interview) => chargeVoiceQuestionTx(db, id, request, question, interview),
       reverse: () => reverseDebitTx(db, id, request),
     });

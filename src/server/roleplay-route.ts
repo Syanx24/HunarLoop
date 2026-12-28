@@ -3,7 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { minimumCredits } from "@/lib/credits";
 import { answerLength, directCalls, type CallPath } from "@/lib/roleplay";
 import { z } from "zod";
-import { canOpenLesson, interviewUnlocked, spokenLanguages } from "@/lib/profile";
+import { canOpenLesson, interviewEarned, spokenLanguages } from "@/lib/profile";
 import { currentProfile } from "@/server/account-store";
 import { cookieName, guardRequest, headers, readForm, readJson, secureCookie } from "@/server/local-request";
 import { CreditError } from "./credit-store";
@@ -20,7 +20,10 @@ const base = {
 const turn = z.int().min(0).max(minimumCredits.interview - 1);
 const id = z.uuid();
 const payload = z.discriminatedUnion("kind", [
-  z.strictObject({ ...base, kind: z.literal("start"), live: z.boolean().optional(), requestId: id.optional() }),
+  z.strictObject({
+    ...base, kind: z.literal("start"), live: z.boolean().optional(), requestId: id.optional(),
+    freeOnly: z.literal(true).optional(),
+  }),
   z.strictObject({ ...base, kind: z.literal("end"), id }),
   z.strictObject({ ...base, kind: z.literal("voice"), id, turn }),
   z.strictObject({
@@ -75,16 +78,16 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
       return failure(400, "Check your lesson and reply.");
     let path: CallPath;
     if (interview) {
-      if (mode !== "course" || !user || !cookie || !interviewUnlocked(user) ||
+      if (mode !== "course" || !user || !cookie ||
           user.skill !== skill || interview !== user.language ||
           ((skill === "communication" || skill === "sales") && language !== user.language))
-        return failure(403, "Complete all three milestones on this path first.");
+        return failure(403, "Open the interview on your current learning path.");
       if (lesson !== undefined || (data.kind === "start" && !data.live) ||
           (data.kind === "reply" && data.sample))
         return failure(400, "Interviews use live answers only.");
       path = { skill, language, interview };
     } else {
-      if (lesson === undefined || (skill !== "communication" && skill !== "sales"))
+      if ((data.kind === "start" && data.freeOnly) || lesson === undefined || (skill !== "communication" && skill !== "sales"))
         return failure(400, "Check your lesson.");
       path = { skill, language, lesson };
     }
@@ -124,7 +127,13 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
       if (!data.live) return Response.json(await startRole(owner, path, undefined, accountId), { headers });
       if (!accountId) return failure(401, "Sign in for live practice.");
       if (!data.requestId) return failure(400, "Missing call reference.");
-      return Response.json(await startRole(owner, path, { userId: accountId, requestId: data.requestId }), { headers });
+      // The client can decline charges if the preview was stale. Only the
+      // signed-in account's saved progress can grant a free interview.
+      const earnedInterview = !!path.interview && !!user && interviewEarned(user);
+      if (data.freeOnly && !earnedInterview) return failure(409, "Refresh your learning path before starting.");
+      return Response.json(await startRole(owner, path, {
+        userId: accountId, requestId: data.requestId, earnedInterview,
+      }), { headers });
     }
     return await withRole(owner, path, data.id, accountId, async session => {
       if (data.kind === "end") {

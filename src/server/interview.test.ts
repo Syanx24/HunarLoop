@@ -18,7 +18,7 @@ vi.mock("./local-accounts", () => ({ currentProfile: vi.fn(), creditAccounts: ()
 const provider = vi.fn<typeof fetch>();
 const account: Profile = {
   name: "Test", email: "test@example.test", goal: "job", role: "student",
-  skill: "dsa", language: "cpp", completed: 6, readyForPractice: false,
+  skill: "dsa", language: "cpp", completed: 0, readyForPractice: false,
 };
 const path: InterviewPath = { skill: "dsa", interview: "cpp", language: "en" };
 const host = "127.0.0.1:3137";
@@ -57,15 +57,11 @@ afterEach(() => {
   vi.mocked(currentProfile).mockReset();
 });
 
-it("requires all milestones, the actual selected track, the course route and an explicit live start", async () => {
+it("requires the actual track, course route and explicit live start, and rejects a client fee override", async () => {
   vi.mocked(currentProfile).mockReturnValueOnce(null);
   expect((await post(start())).status).toBe(401);
-  vi.mocked(currentProfile).mockReturnValueOnce({ ...account, completed: 5 });
-  expect((await post(start())).status).toBe(403);
-  vi.mocked(currentProfile).mockReturnValueOnce({
-    ...account, journey: { cursor: 24, skipped: [7], review: [], scores: {}, xp: 0, streak: 1 },
-  });
-  expect((await post(start())).status).toBe(403);
+  expect((await post({ ...start(), earnedInterview: true })).status).toBe(400);
+  expect((await post({ ...start(), freeOnly: true })).status).toBe(409);
   expect((await post({ ...start(), interview: "python" })).status).toBe(403);
   expect((await post({ ...start(), lesson: 2 })).status).toBe(400);
   expect((await post({ kind: "start" })).status).toBe(400);
@@ -77,6 +73,36 @@ it("requires all milestones, the actual selected track, the course route and an 
   configureCredits(true, 20);
   for (let i = 0; i < 15; i++) beginDebit("learner", String(i), "evaluation");
   expect((await post(start())).status).toBe(402);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("requires credits for skipped work and offers free attempts at zero balance only after completing it", async () => {
+  const journey = { cursor: 24, skipped: [7], review: [], scores: {}, xp: 0, streak: 1 };
+  vi.mocked(currentProfile).mockReturnValue({ ...account, completed: 6, journey });
+  const paid = await (await post(start())).json();
+  expect(wallet("learner")).toMatchObject({ spendable: 14, balance: 20 });
+  expect((await post({ kind: "end", id: paid.id })).status).toBe(200);
+  for (let i = 0; i < 20; i++) beginDebit("learner", String(i), "evaluation");
+  expect((await post(start())).status).toBe(402);
+  expect((await post({ ...start(), freeOnly: true })).status).toBe(409);
+  vi.mocked(currentProfile).mockReturnValue({ ...account, completed: 6, journey: { ...journey, skipped: [] } });
+  configureCredits(false, 20);
+  expect((await post(start())).status).toBe(403);
+  configureCredits(true, 20);
+  const free = await (await post({ ...start(), freeOnly: true })).json();
+  expect(free).toMatchObject({ live: true, earnedInterview: true });
+  expect(wallet("learner")).toMatchObject({ spendable: 0, balance: 0 });
+  expect((await post({ kind: "end", id: free.id })).status).toBe(200);
+  expect(provider).not.toHaveBeenCalled();
+});
+
+it("never resumes an earlier paid hold when retrying from a free preview", async () => {
+  const request = start();
+  const first = await (await post(request)).json();
+  vi.mocked(currentProfile).mockReturnValue({ ...account, completed: 6 });
+  expect((await post({ ...request, freeOnly: true })).status).toBe(409);
+  expect((await post({ kind: "end", id: first.id })).status).toBe(200);
+  expect(wallet("learner")).toMatchObject({ balance: 20, spendable: 20 });
   expect(provider).not.toHaveBeenCalled();
 });
 
@@ -115,17 +141,21 @@ it.each<InterviewPath>([
   { skill: "aiml", language: "ta", interview: "python" },
   { skill: "communication", language: "en", interview: "en" },
   { skill: "sales", language: "bn", interview: "bn" },
-])("grades six real answers for $skill, stores only scores, and compares retakes", async p => {
-  vi.mocked(currentProfile).mockReturnValue({ ...account, skill: p.skill, language: p.interview });
+])("charges for early access to $skill, then grades a free retake after Advanced", async p => {
   const track = p.skill + ":" + p.interview;
   const feedback = "You explained the first step well. Give a concrete example for the second.";
   for (let attempt = 0; attempt < 2; attempt++) {
-    const request = { ...p, ...start() };
+    const earned = attempt === 1;
+    vi.mocked(currentProfile).mockReturnValue({
+      ...account, skill: p.skill, language: p.interview, completed: earned ? 6 : 0,
+    });
+    const request = { ...p, ...start(), freeOnly: earned || undefined };
     let state: RoleState = await (await post(request)).json();
     const { id } = state;
     expect(state).toMatchObject({ partner: "Sayan", samples: [], live: true });
     expect((await (await post(request)).json()).id).toBe(id);
-    expect(wallet("learner").spendable).toBe(20 - (attempt + 1) * 6);
+    expect(!!state.earnedInterview).toBe(earned);
+    expect(wallet("learner").spendable).toBe(14);
     for (let turn = 0; turn < 6; turn++) {
       const text = "Answer number " + turn;
       provider.mockResolvedValueOnce(mark(text, turn !== 1 || attempt === 1, turn === 5 ? feedback : ""));
@@ -133,7 +163,7 @@ it.each<InterviewPath>([
       const [first, duplicate] = await Promise.all([post(reply), post(reply)]);
       state = await first.json();
       expect(await duplicate.json()).toEqual(state);
-      expect(wallet("learner").balance).toBe(20 - attempt * 6 - turn - 1);
+      expect(wallet("learner").balance).toBe(earned ? 14 : 20 - turn - 1);
       const chat = JSON.parse(String(provider.mock.calls.at(-1)?.[1]?.body));
       const data = JSON.parse(chat.messages[1].content);
       expect(data.transcript).toHaveLength(turn + 1);
@@ -149,7 +179,8 @@ it.each<InterviewPath>([
     expect(state.report?.criteria.map(row => row.evidence)).toEqual(Array.from({ length: 6 }, (_, i) => "Answer number " + i));
     expect(lastInterview("learner", track)).toEqual({ score, attempts: attempt + 1 });
     expect(lastInterview("other", track)).toBeUndefined();
-    expect(wallet("learner").history.slice(0, 6).map(e => [e.kind, e.question, e.delta]))
+    expect(wallet("learner")).toMatchObject({ balance: 14, spendable: 14, consumed: 6 });
+    expect(wallet("learner").history.filter(e => e.kind === "interview").map(e => [e.kind, e.question, e.delta]))
       .toEqual([6, 5, 4, 3, 2, 1].map(n => ["interview", n, -1]));
   }
   const spend = creditReport(["learner"]).features;

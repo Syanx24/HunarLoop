@@ -3,7 +3,6 @@ import { Check, Coins, X, type LucideIcon } from "lucide-react";
 import { milestoneSize } from "@/lib/profile";
 import { skillGuideCopy } from "@/lib/skill-guide";
 import { interviewLabels } from "@/lib/interview-copy";
-import { minimumCredits } from "@/lib/credits";
 import { walletCopy } from "@/lib/wallet-copy";
 import { useLocale } from "./locale";
 import s from "./skill-guide.module.css";
@@ -20,11 +19,11 @@ type Props = {
   levels: Level[];
   hasCalls: boolean;
   admin?: boolean;
-  canInterview: boolean;
+  interviewHint: string;
   onClose: () => void;
 };
 
-export function SkillGuide({ name, levels, hasCalls, admin, canInterview, onClose }: Props) {
+export function SkillGuide({ name, levels, hasCalls, admin, interviewHint, onClose }: Props) {
   const dialog = useRef<HTMLDialogElement>(null);
   const { locale, t } = useLocale();
   const copy = skillGuideCopy[locale];
@@ -65,7 +64,7 @@ export function SkillGuide({ name, levels, hasCalls, admin, canInterview, onClos
           <strong><Coins size={18} aria-hidden />LoopCredits</strong>
           <p>{hasCalls ? copy.voice : copy.free}</p>
           <p>{copy.skip}</p>
-          <p>{interviewLabels[locale].title} · {minimumCredits.interview} LoopCredits · {canInterview ? interviewLabels[locale].optional : interviewLabels[locale].locked}</p>
+          <p>{interviewLabels[locale].title} · {interviewHint}</p>
         </div>
         <button type="button" className="pill" onClick={close}>{copy.close}</button>
       </div>

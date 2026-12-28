@@ -35,6 +35,7 @@ async function send(
 
 export function useRoleplay(
   path: CallPath, onReport: (score: number) => void, direct: boolean, onInsufficient: () => void,
+  freeOnly = false,
 ) {
   const endpoint = direct ? "/api/practice/roleplay" : "/api/account/roleplay";
   const [call, setCall] = useState<RoleState>();
@@ -196,6 +197,7 @@ export function useRoleplay(
     try {
       const request = start || !call
         ? { ...path, kind: "start", live,
+            freeOnly: freeOnly || undefined,
             requestId: live ? (startKey.current ??= crypto.randomUUID()) : undefined }
         : { ...path, kind: "reply", id: call.id, turn: call.turns.length - 1, text, sample };
       const state: RoleState = await (await send(endpoint, request, signal)).json();

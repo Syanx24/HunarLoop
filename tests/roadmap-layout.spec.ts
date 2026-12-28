@@ -130,18 +130,35 @@ for (const cursor of [0, activityCount - 1, activityCount]) {
     const entry = (await interview.boundingBox())!;
     expect(entry.y).toBeGreaterThan(summary.y + summary.height);
     expect(entry.x).toBe(summary.x);
+    await expect(interview).toBeEnabled();
     if (cursor === activityCount) {
-      await expect(interview).toBeEnabled();
-      await expect(interview).toContainText("6 LoopCredits");
+      await expect(interview).toContainText("Advanced complete · Free");
       await expect(page.locator('[aria-current="step"]')).toHaveCount(0);
       await expect(page.locator("[data-resume]")).toBeEnabled();
-      await interview.click();
-      await expect(page.locator("[data-interview=true]")).toBeVisible();
     } else {
-      await expect(interview).toBeDisabled();
-      await expect(interview).toContainText("Advanced");
+      await expect(interview).toContainText("6 LoopCredits now or free after Advanced");
       await expect(page.locator('[aria-current="step"]')).toBeInViewport({ ratio: 0.999 });
     }
+    const calls: string[] = [];
+    await page.route("**/api/account/roleplay", route => {
+      calls.push(route.request().method());
+      return route.abort();
+    });
+    await page.route("**/api/account/credits", route => route.fulfill({
+      json: { wallet: { balance: 0, spendable: 0, enabled: true, history: [], remaining: 0 } },
+    }));
+    await interview.click();
+    await expect(page.locator("[data-interview=true]")).toBeVisible();
+    const start = page.locator("[data-role-live]");
+    if (cursor === activityCount) {
+      await expect(start).toContainText("Free");
+      await expect(start).toBeEnabled();
+    } else {
+      await expect(start).toContainText("1 LoopCredit per question");
+      await expect(start).toHaveAttribute("aria-disabled", "true");
+      await expect(page.getByText(/You need 6 LoopCredits/)).toBeVisible();
+    }
+    expect(calls).toEqual([]);
   });
 }
 
