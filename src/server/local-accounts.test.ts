@@ -359,7 +359,7 @@ describe("local accounts", () => {
       ["communication", ["en"]],
       [
         "sales",
-        ["en", "hinglish", "bn", "ta", "te", "mr", "hi", "gu", "kn", "ml"],
+        ["en", "hinglish", "bn", "ta", "te", "mr", "hi", "gu", "kn", "ml", "pa", "od"],
       ],
     ] as const) {
       for (const language of languages) {

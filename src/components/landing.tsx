@@ -10,6 +10,9 @@ import { Brand } from "./brand";
 import { Companion } from "./companion";
 import { SkillArt, skillCards } from "./skills";
 import { LanguagePicker, useLocale } from "./locale";
+import { LanguageMap } from "./language-map";
+import { useLandingReveals } from "./landing-motion";
+import motion from "./landing-motion.module.css";
 import { landingText } from "@/lib/entry-landing";
 import { aboutText } from "@/lib/about";
 import { SupportButton } from "./support";
@@ -19,15 +22,48 @@ const AboutDialog = dynamic(() => import("./about-dialog"));
 const sections = ["skills", "how", "faq"] as const;
 type Section = (typeof sections)[number];
 
-function SectionNav({ onAbout }: { onAbout: (button: HTMLButtonElement) => void }) {
+function SectionNav({ signedIn, onAbout }: {
+  signedIn: boolean;
+  onAbout: (button: HTMLButtonElement) => void;
+}) {
   const { locale } = useLocale();
   const t = landingText[locale];
   const menu = useRef<HTMLElement>(null);
+  const toggle = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(false);
   const [current, setCurrent] = useState<Section>();
   const [preview, setPreview] = useState<Section | "about">();
   const [destination, setDestination] = useState<Section>();
   const selected = destination ?? current;
   const highlighted = preview ?? selected;
+
+  useEffect(() => {
+    if (!open) return;
+    const mobile = window.matchMedia("(max-width: 700px)");
+    function close() {
+      setOpen(false);
+      setPreview(undefined);
+    }
+    function outside(event: Event) {
+      if (event.target instanceof Node && !menu.current?.contains(event.target) &&
+          !toggle.current?.contains(event.target)) close();
+    }
+    function escape(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      close();
+      toggle.current?.focus({ preventScroll: true });
+    }
+    mobile.addEventListener("change", close);
+    document.addEventListener("pointerdown", outside);
+    document.addEventListener("focusin", outside);
+    document.addEventListener("keydown", escape);
+    return () => {
+      mobile.removeEventListener("change", close);
+      document.removeEventListener("pointerdown", outside);
+      document.removeEventListener("focusin", outside);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
 
   // Keep the clicked link selected as native scrolling passes intermediate sections.
   useEffect(() => {
@@ -111,8 +147,8 @@ function SectionNav({ onAbout }: { onAbout: (button: HTMLButtonElement) => void 
     return () => observer.disconnect();
   }, [highlighted, locale]);
 
-  return (
-    <nav ref={menu} aria-label={t.main} className={styles.sections}
+  const links = (
+    <nav ref={menu} id="landing-sections" aria-label={t.main} className={styles.sections}
       data-highlight={highlighted}
       onPointerLeave={() => setPreview(undefined)}
       onWheel={() => setPreview(undefined)}
@@ -121,6 +157,7 @@ function SectionNav({ onAbout }: { onAbout: (button: HTMLButtonElement) => void 
         <a key={id} data-nav={id} href={"#" + id} aria-current={selected === id ? "location" : undefined}
           onClick={(event) => {
             if (event.button || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            setOpen(false);
             setDestination(id);
             setPreview(undefined);
           }}
@@ -134,7 +171,11 @@ function SectionNav({ onAbout }: { onAbout: (button: HTMLButtonElement) => void 
         </a>
       ))}
       <button type="button" data-nav="about" aria-haspopup="dialog"
-        onClick={(event) => onAbout(event.currentTarget)}
+        onClick={(event) => {
+          onAbout(open && toggle.current ? toggle.current : event.currentTarget);
+          setOpen(false);
+          setPreview(undefined);
+        }}
         onPointerEnter={(event) => {
           if (event.pointerType === "mouse") setPreview("about");
         }}
@@ -143,14 +184,36 @@ function SectionNav({ onAbout }: { onAbout: (button: HTMLButtonElement) => void 
         }}>
         {aboutText[locale].nav}
       </button>
+      {!signedIn && (
+        <Link className={styles.menuLogin} href="/login" onClick={() => setOpen(false)}>
+          {t.login}
+        </Link>
+      )}
     </nav>
+  );
+
+  return (
+    <>
+      <button ref={toggle} type="button" className={styles.menuToggle}
+        aria-label={locale === "en" ? "Main menu" : t.main}
+        aria-expanded={open} aria-controls="landing-sections"
+        onClick={() => setOpen(!open)}>
+        <span aria-hidden />
+        <span aria-hidden />
+        <span aria-hidden />
+      </button>
+      {links}
+    </>
   );
 }
 
 export function Landing() {
+  const page = useLandingReveals();
   const { locale } = useLocale();
   const t = landingText[locale];
+  const [beforeHeart, afterHeart] = t.dedication.split("❤️");
   const steps = [t.pathStep, t.listenStep, t.tryStep];
+  const shapes = ["sun", "loop", "berry"] as const;
   const questions = [t.firstQuestion, t.secondQuestion, t.thirdQuestion, t.fourthQuestion];
   const [signedIn, setSignedIn] = useState(false);
   const [aboutButton, setAboutButton] = useState<HTMLButtonElement | null>(null);
@@ -163,14 +226,14 @@ export function Landing() {
   }, []);
   const start = signedIn ? "/learn" : "/signup";
   return (
-    <div className={"journey " + styles.page} data-entry-locale={locale}>
+    <div ref={page} className={`journey ${styles.page} ${motion.landing}`} data-entry-locale={locale}>
       <header className={styles.landingHeader}>
         <div className="site-bar wrap">
-          <Brand />
-          <SectionNav onAbout={setAboutButton} />
+          <Brand animateOnMount />
+          <SectionNav signedIn={signedIn} onAbout={setAboutButton} />
           <div className="access">
             <LanguagePicker />
-            {!signedIn && <Link href="/login">{t.login}</Link>}
+            {!signedIn && <Link className={styles.headerLogin} href="/login">{t.login}</Link>}
             <Link className="pill" href={start}>
               {signedIn ? t.myPath : t.signup}{" "}
               <ArrowRight size={17} aria-hidden />
@@ -182,9 +245,11 @@ export function Landing() {
         <section className="hero wrap">
           <div className="hero-copy">
             <h1>
-              {t.heading}
-              <br />
-              <em>{t.tagline}</em>
+              <span className={motion.headline}>
+                {t.heading}
+                <br />
+                <em>{t.tagline}</em>
+              </span>
             </h1>
             <p>{t.pitch}</p>
             <div className="hero-actions">
@@ -218,16 +283,15 @@ export function Landing() {
             ))}
           </div>
         </section>
+        <LanguageMap />
         <section className="how-section wrap" id="how">
           <div className="wrap">
             <h2>{t.how}</h2>
             <ol>
               {steps.map(([title, detail], i) => (
-                <li key={title}>
+                <li key={shapes[i]}>
                   <span aria-hidden>
-                    <Companion
-                      shape={i === 0 ? "sun" : i === 1 ? "loop" : "berry"}
-                    />
+                    <Companion shape={shapes[i]} />
                   </span>
                   <h3>
                     {i + 1}. {title}
@@ -241,8 +305,8 @@ export function Landing() {
         <section className="faq-section wrap" id="faq">
           <h2>{t.common}</h2>
           <div>
-            {questions.map(([question, answer]) => (
-              <details key={question}>
+            {questions.map(([question, answer], index) => (
+              <details name="landing-faq" key={index}>
                 <summary>
                   {question}
                   <Plus size={19} aria-hidden />
@@ -256,7 +320,7 @@ export function Landing() {
       <footer className="wrap">
         <Brand />
         <div className="footer-note">
-          <strong>{t.dedication}</strong>
+          <strong>{beforeHeart}<span className={motion.heart}>❤️</span>{afterHeart}</strong>
           <span className="build-status">{t.buildStatus}</span>
           <SupportButton variant="contact" />
         </div>

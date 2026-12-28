@@ -162,18 +162,20 @@
   text-wrap: balance;
 }
 .hero-visual {
+  position: relative;
   grid-area: 1 / 2;
-  width: 100%;
+  width: 97%;
   min-width: 0;
+  overflow: clip;
+  transform: translateY(1.5%);
 }
 .hero-art {
+  position: relative;
   width: 100%;
   height: auto;
   display: block;
   pointer-events: none;
   user-select: none;
-  padding-right: 3%;
-  transform: translateY(1.5%);
 }
 .skills-section {
   padding-block: clamp(38px, 4.25vw, 58px) clamp(60px, 6.5vw, 90px);
@@ -978,10 +980,9 @@ label:has(:checked) .picked {
     font-size: 15px;
     min-height: 46px;
   }
-  .hero-art {
+  .hero-visual {
     width: min(92%, 395px);
     margin-inline: auto;
-    padding: 0;
     transform: translate(3%, 3%);
   }
   .hero:before {

@@ -41,6 +41,14 @@ export const aboutText = {
     nav: "പരിചയം", title: "ഞങ്ങളുടെ ടീം", close: "അടയ്ക്കുക", mascot: "മാസ്‌കോട്ട്",
     course: "CSEയിൽ ബി.ടെക് പഠിക്കുന്നു", batch: "2027 ബാച്ച്",
   },
+  pa: {
+    nav: "ਸਾਡੇ ਬਾਰੇ", title: "ਟੀਮ ਨੂੰ ਮਿਲੋ", close: "ਬੰਦ ਕਰੋ", mascot: "ਮਸਕਟ",
+    course: "CSE ਵਿੱਚ ਬੀਟੈੱਕ ਦੀ ਪੜ੍ਹਾਈ", batch: "2027 ਦਾ ਬੈਚ",
+  },
+  od: {
+    nav: "ଆମ ବିଷୟରେ", title: "ଦଳକୁ ଭେଟନ୍ତୁ", close: "ବନ୍ଦ କରନ୍ତୁ", mascot: "ମାସ୍କଟ୍",
+    course: "CSEରେ ବି.ଟେକ୍ ଅଧ୍ୟୟନରତ", batch: "୨୦୨୭ ବ୍ୟାଚ୍",
+  },
 } satisfies Record<SpokenLanguage, {
   nav: string; title: string; close: string; mascot: string; course: string; batch: string;
 }>;

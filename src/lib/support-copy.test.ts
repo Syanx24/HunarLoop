@@ -3,8 +3,8 @@ import { spokenLanguages } from "./profile";
 import { categories, statuses } from "./support";
 import { supportCopy } from "./support-copy";
 
-it("covers all ten interface languages", () => {
-  expect(spokenLanguages).toHaveLength(10);
+it("covers all interface languages", () => {
+  expect(spokenLanguages).toHaveLength(12);
   expect(Object.keys(supportCopy).sort()).toEqual([...spokenLanguages].sort());
 });
 

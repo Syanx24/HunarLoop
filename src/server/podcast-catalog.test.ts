@@ -12,7 +12,7 @@ it("provides a distinct localised four-turn conversation for each lesson and lan
       .slice(0, 2)
       .map((t) => t.speaker);
     expect(pair[0]).not.toBe(pair[1]);
-    const tag = spoken === "hinglish" ? "enhi" : spoken;
+    const tag = spoken === "hinglish" ? "enhi" : spoken === "od" ? "or" : spoken;
     for (const speaker of pair) expect(speaker).toContain("_" + tag + "_");
     pairs.add(pair.join(","));
     for (const skill of ["dsa", "aiml", "communication", "sales"] as const) {
@@ -39,6 +39,8 @@ it("provides a distinct localised four-turn conversation for each lesson and lan
           te: /\p{Script=Telugu}/u,
           kn: /\p{Script=Kannada}/u,
           ml: /\p{Script=Malayalam}/u,
+          pa: /\p{Script=Gurmukhi}/u,
+          od: /\p{Script=Oriya}/u,
         };
         expect(script).toMatch(alphabet[spoken]);
         if (skill !== "communication" || spoken === "en") {
@@ -49,6 +51,6 @@ it("provides a distinct localised four-turn conversation for each lesson and lan
       }
     }
   }
-  expect(scripts.size).toBe(240);
-  expect(pairs.size).toBe(10);
+  expect(scripts.size).toBe(4 * lessonCount * spokenLanguages.length);
+  expect(pairs.size).toBe(spokenLanguages.length);
 });

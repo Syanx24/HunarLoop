@@ -11,6 +11,8 @@ import "@fontsource-variable/noto-sans-devanagari";
 import "@fontsource-variable/noto-sans-gujarati";
 import "@fontsource-variable/noto-sans-kannada";
 import "@fontsource-variable/noto-sans-malayalam";
+import "@fontsource-variable/noto-sans-gurmukhi";
+import "@fontsource-variable/noto-sans-oriya";
 import "./globals.css";
 import "./journey.css";
 import "./motion.css";
@@ -20,7 +22,7 @@ import { Interactions } from "@/components/interactions";
 export const metadata: Metadata = {
   title: "HunarLoop · Learn by doing",
   description:
-    "Practise algorithms, AI and machine learning, workplace English and sales with short interactive challenges.",
+    "Learn and practice real-world skills in 10+ Indian regional languages.",
 };
 
 export default async function RootLayout({

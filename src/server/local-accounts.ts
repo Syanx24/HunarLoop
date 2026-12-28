@@ -332,7 +332,7 @@ export async function changeAccount(
         if (!theory && !current.readyForPractice)
           throw new AccountError(
             409,
-            "Read or listen to the lesson before practising.",
+            "Read or listen to the lesson before practicing.",
           );
         if (theory && current.readyForPractice) return { profile: current };
 

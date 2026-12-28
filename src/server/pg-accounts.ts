@@ -151,7 +151,7 @@ export async function changeAccount(value:unknown,token?:string):Promise<Result>
         if(input.lesson<current.completed) return {profile:current};
         const theory=input.action==="theory";
         if(!theory && !current.readyForPractice)
-          throw new AccountError(409,"Read or listen to the lesson before practising.");
+          throw new AccountError(409,"Read or listen to the lesson before practicing.");
         await db.query(`insert into lesson_progress(account_id,skill,language,completed,ready_for_practice)
           values($1,$2,$3,$4,$5) on conflict(account_id,skill,language)
           do update set completed=excluded.completed,ready_for_practice=excluded.ready_for_practice`,

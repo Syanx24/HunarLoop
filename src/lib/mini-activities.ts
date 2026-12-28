@@ -172,7 +172,7 @@ function machineLearning(stage: number, at: number, words: Words, locale: Spoken
   return { guide: next, prompt: words.repair, ...repairs[stage] };
 }
 
-// The dialogue is the material learners are practising in English. Directions
+// The dialogue is the material learners are practicing in English. Directions
 // and coaching use the interface language.
 const exchanges = [
   [

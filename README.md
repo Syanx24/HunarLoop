@@ -2,7 +2,9 @@
 
 **Sarvam Year-End Hackathon · Track 04 · Learn a New Skill**
 
-HunarLoop helps learners across India practise a skill in short, interactive steps. Listen to an explanation in your own language, predict what a program will do or talk to a simulated customer, then use feedback to try again.
+**Learn and practice real-world skills in 10+ Indian regional languages.**
+
+HunarLoop breaks each skill into short, interactive steps. Listen to an explanation in your own language, predict what a program will do or talk to a simulated customer, then use feedback to try again.
 
 [Learning paths](#learning-paths) · [Run locally](#run-locally) · [LoopCredits](#loopcredits) · [Administration](#administration) · [Privacy and hosting](#privacy-and-hosting)
 
@@ -10,22 +12,26 @@ HunarLoop helps learners across India practise a skill in short, interactive ste
 
 ## Try the live demo
 
-[Open HunarLoop](https://hunarloop-seven.vercel.app) and choose **Sign up**. Use an email address you control and a unique password. During the hackathon, signup opens the roadmap immediately. No inbox confirmation or payment is required.
+[Open HunarLoop](https://hunarloop-seven.vercel.app) and choose **Sign up**. Use an email address you control and a unique password. Complete your profile and choose a skill to open your roadmap. During the hackathon, no inbox confirmation or payment is required.
 
-Choose a skill, complete the first activity, then try the quiz and podcast. To try the conversation flow right away, sign in and open [English Communication](https://hunarloop-seven.vercel.app/practice/communication) or [Sales](https://hunarloop-seven.vercel.app/practice/sales). Standalone Sales starts in your app language. Use the language menu before a call to choose any of the ten languages for the customer, your replies and feedback. Guided responses are free. For live practice, choose **Start call**, allow microphone access and answer three times. Compare your feedback after a retry. Use fictional examples.
+**Choose your language.** Use the header menu or scroll past the skill cards to the India map. Tap a dot to preview one regional language, then tap its bubble to switch the interface. English and Hinglish are always available beside the map. On phones, the main menu also contains About and Log in.
+
+**Try a conversation without unlocking lessons.** Open [English Communication](https://hunarloop-seven.vercel.app/practice/communication) or [Sales](https://hunarloop-seven.vercel.app/practice/sales). Choose **Guided practice** for a free sample without a microphone. For a live call, sign in and select **Start call**, allow microphone access and answer three times. Use fictional examples. Compare your feedback after a retry.
+
+Standalone Sales starts in your app language. Choose any of the 12 options before starting a call. The same language is used for the customer, your replies and feedback. Communication practice stays in English.
 
 ## Learning paths
 
 Each path has **six lessons and 24 activities**. Beginner, Intermediate and Advanced each contain eight activities, including a podcast with an optional audio track and a final challenge.
 
-| Skill | Practice options | What you practise |
+| Skill | Practice options | What you practice |
 | --- | --- | --- |
 | Algorithms and data structures | C, C++, Java, Python | Trace arrays, debug code, predict output, search sorted data and work with sliding windows. |
 | AI and machine learning | Python | Split a dataset, make predictions and compare accuracy, precision and recall. |
 | Communication skills | English | Give updates, clarify requests, handle a refund call, disagree respectfully and hand over work. |
-| Sales | All ten spoken language options | Discover needs, respond to price objections, close a sale, follow up and retain customers. |
+| Sales | All 12 spoken language options | Discover needs, respond to price objections, close a sale, follow up and retain customers. |
 
-The [interface](src/lib/languages.ts) supports **English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada and Malayalam**. Technical paths keep your programming language separate from the podcast language. Sales starts in your selected practice language. Communication stays in English.
+The [interface](src/lib/languages.ts) supports **English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada, Malayalam, Punjabi and Odia**. Technical paths keep your programming language separate from the podcast language. Sales starts in your selected practice language. Communication stays in English.
 
 - **My path** resumes at the current activity. Use the information button beside a skill for its guide. Progress is saved separately for each skill and practice language.
 - **Practice** combines short explanations, quizzes, matching, ordering and hands-on tasks. Coding activities use calculated previews without running arbitrary code.
@@ -48,7 +54,7 @@ On all four paths, you can take the optional **Grand Interview** early with Loop
 
 Open **Help & Support** from My profile or **Contact us** on the landing page. Some lesson, podcast and voice errors also offer a direct way to report the issue.
 
-The text-only support system covers all four paths and ten interface languages. Reports include a category, a description of up to 1,500 characters and relevant lesson or error context when available. Keep passwords, keys and personal details out of the description. There are no file or image uploads.
+The text-only support system covers all four paths and all 12 interface languages. Reports include a category, a description of up to 1,500 characters and relevant lesson or error context when available. Keep passwords, keys and personal details out of the description. There are no file or image uploads.
 
 **My Reports** shows the reporter's own tickets, status and admin replies. Guests can return to Contact us while signed out in the same browser for up to 30 days, provided the support cookie is still present. Replies appear in the app. The **Support inbox** lets admins filter by category or status, reply, and mark a report Open, In progress or Resolved.
 
@@ -61,7 +67,7 @@ npm ci
 npm run dev
 ```
 
-Open [HunarLoop](http://127.0.0.1:3000). Select the SQLite backend for an isolated offline run. Use a test email and a unique password. Local SQLite accounts have no email verification or password recovery. Built-in exercises, guided examples, transcripts and bundled recordings work without an API key.
+Open [HunarLoop](http://127.0.0.1:3000). With no cloud settings, the app uses SQLite. If you already have a database URL in `.env.local`, set `HUNARLOOP_BACKEND=sqlite` before starting the app for a separate local database. Use a test email and a unique password. Local SQLite accounts have no email verification or password recovery. Built-in exercises, guided examples, transcripts and bundled recordings work without an API key.
 
 For direct practice, open the [refund callback](http://127.0.0.1:3000/practice), [English Communication](http://127.0.0.1:3000/practice/communication) or [multilingual Sales](http://127.0.0.1:3000/practice/sales). Guests can use guided examples. Live evaluation requires a signed-in account, sufficient credits and an enabled server budget.
 
@@ -111,7 +117,7 @@ HunarLoop uses Next.js, React and TypeScript. In local SQLite mode, data default
 
 The Next.js server on Vercel always uses Supabase Auth and Postgres. Missing configuration disables the affected APIs. It never switches to temporary SQLite. A local process uses SQLite unless `HUNARLOOP_DATABASE_URL` is present or `HUNARLOOP_BACKEND=supabase` is selected. Use `HUNARLOOP_BACKEND=sqlite` to keep an offline development profile on your computer. Keep test data and production credentials separate.
 
-1. Use a dedicated Supabase project with email and password authentication. On a **new empty project** apply the three [migrations](supabase/migrations) in filename order once. The private schema has row-level security and no browser grants. Existing installations with the first 24 tables need only the third migration. Local accounts and their passwords, progress, reports and balances stay on the original machine.
+1. Use a dedicated Supabase project with email and password authentication. On a **new empty project** apply all four [migrations](supabase/migrations) in filename order once. The private schema has row-level security and no browser grants. On an existing installation, apply only missing migrations in order. Installations with shared audio already configured need just the [Punjabi and Odia migration](supabase/migrations/20261229000100_punjabi_odia.sql) before saving the new language choices. Local accounts and their passwords, progress, reports and balances stay on the original machine.
 2. Set the production HTTPS URL as Supabase Auth’s **Site URL**. For the hackathon demo, **Allow new users to sign up** is on and **Confirm email** is off. The submitted email can be unverified. Never use an email address to grant admin rights. This mode can allow duplicate credit claims through throwaway accounts. For a longer public launch, configure [custom SMTP](https://supabase.com/docs/guides/auth/auth-smtp), enable confirmation and verify existing accounts separately.
 3. Add the settings below to the Vercel project’s **Production** environment and redeploy. Keep all private values in server-only settings. Never upload an environment file or a local database. Vercel supplies the deployment host and primary production domain automatically. Do not set the manual reverse-proxy variables on Vercel.
 
@@ -153,12 +159,19 @@ The default npm scripts bind to loopback. Keep development private. The legacy S
 
 ## Checks
 
+The following checks do not start an application server. The automated tests use local SQLite and an isolated Postgres database with simulated provider responses.
+
 ```sh
 npm run lint
 npm run typecheck
 npm test
 npm audit --package-lock-only --ignore-scripts
 npm run build
+```
+
+To run the browser suite after a successful build, use a clean test environment without production credentials.
+
+```sh
 npm run test:e2e
 ```
 

@@ -45,7 +45,7 @@ const interviews: { goal: string; stages: Stage[] }[] = [
         retry: "I'm still looking for something concrete. What is one thing you would do in month one?",
         example: "I'd track the questions customers ask most and draft short answers for your team to review.",
         distractor: "I'd wait for someone to tell me.",
-        signs: [/\bi\b/i, /learn|track|shadow|review|draft|ask|practise|build|make|study|improve/i, /team|customer|people|client|here|company|you/i],
+        signs: [/\bi\b/i, /learn|track|shadow|review|draft|ask|practi[cs]e|build|make|study|improve/i, /team|customer|people|client|here|company|you/i],
       },
     ],
   },
@@ -207,7 +207,7 @@ export const copy: Record<SpokenLanguage, LocalCopy> = {
     ask: "What else would you like to know?",
     decide: "What do you suggest?",
     improve: "Try saying",
-    practice: "Practise this next",
+    practice: "Practice this next",
     strength: "Keep using this approach.",
   },
   hinglish: {
@@ -290,6 +290,26 @@ export const copy: Record<SpokenLanguage, LocalCopy> = {
     practice: "ಮುಂದೆ ಇದನ್ನು ಅಭ್ಯಾಸ ಮಾಡಿ",
     strength: "ಇದೇ ರೀತಿ ಮುಂದುವರಿಸಿ.",
   },
+  pa: {
+    labels: ["ਸਪਸ਼ਟਤਾ", "ਵਿਆਕਰਨ", "ਹਮਦਰਦੀ", "ਸਮੱਸਿਆ ਦਾ ਹੱਲ", "ਵਿਸ਼ੇ ਨਾਲ ਸਬੰਧ", "ਕੰਮ ਦੀ ਸ਼ੁੱਧਤਾ"],
+    ready: "ਪੁੱਛਣ ਲਈ ਧੰਨਵਾਦ।",
+    unsure: "ਮੈਨੂੰ ਅਜੇ ਵੀ ਸ਼ੱਕ ਹੈ।",
+    ask: "ਤੁਸੀਂ ਹੋਰ ਕੀ ਜਾਣਨਾ ਚਾਹੋਗੇ?",
+    decide: "ਤੁਹਾਡੀ ਕੀ ਸਲਾਹ ਹੈ?",
+    improve: "ਇੰਝ ਕਹਿ ਕੇ ਵੇਖੋ",
+    practice: "ਹੁਣ ਇਸ ਦਾ ਅਭਿਆਸ ਕਰੋ",
+    strength: "ਇਸੇ ਤਰ੍ਹਾਂ ਕਰਦੇ ਰਹੋ।",
+  },
+  od: {
+    labels: ["ସ୍ପଷ୍ଟତା", "ବ୍ୟାକରଣ", "ସହାନୁଭୂତି", "ସମସ୍ୟାର ସମାଧାନ", "ପ୍ରାସଙ୍ଗିକତା", "କାମର ସଠିକତା"],
+    ready: "ପଚାରିଥିବାରୁ ଧନ୍ୟବାଦ।",
+    unsure: "ମୋର ଏପର୍ଯ୍ୟନ୍ତ ସନ୍ଦେହ ଅଛି।",
+    ask: "ଆପଣ ଆଉ କ’ଣ ଜାଣିବାକୁ ଚାହାନ୍ତି?",
+    decide: "ଆପଣ କ’ଣ ପରାମର୍ଶ ଦେବେ?",
+    improve: "ଏଭଳି କହି ଦେଖନ୍ତୁ",
+    practice: "ଏବେ ଏହା ଅଭ୍ୟାସ କରନ୍ତୁ",
+    strength: "ଏହି ଉପାୟ ଆଗକୁ ମଧ୍ୟ ବ୍ୟବହାର କରନ୍ତୁ।",
+  },
   ml: {
     labels: ["വ്യക്തത", "വ്യാകരണം", "സഹാനുഭൂതി", "പരിഹാരം", "പ്രസക്തി", "കൃത്യത"],
     ready: "ചോദിച്ചതിന് നന്ദി.",
@@ -361,11 +381,15 @@ const bnSales = [
 
 // The first discovery question selects the customer's reply before grading.
 // Keep English loanwords alongside local terms in mixed-language transcripts.
-function discovery(orders: RegExp, price: RegExp) {
+function salesQuestions(lesson: number, first: RegExp, second: RegExp) {
   return [
-    new RegExp(enSales[1][0].source + "|" + orders.source, "i"),
-    new RegExp(enSales[1][1].source + "|" + price.source, "i"),
+    new RegExp(enSales[lesson][0].source + "|" + first.source, "i"),
+    new RegExp(enSales[lesson][1].source + "|" + second.source, "i"),
   ];
+}
+
+function discovery(orders: RegExp, price: RegExp) {
+  return salesQuestions(1, orders, price);
 }
 
 const discoverySigns: Partial<Record<SpokenLanguage, RegExp[]>> = {
@@ -377,6 +401,20 @@ const discoverySigns: Partial<Record<SpokenLanguage, RegExp[]>> = {
   gu: discovery(/ઑર્ડર|ઓર્ડર|પાર્સલ/, /બજેટ|કિંમત|ખર્ચ|ચિંતા|ભાવ/),
   kn: discovery(/ಆರ್ಡ|ಪಾರ್ಸೆಲ್/, /ಬಜೆಟ್|ಬೆಲೆ|ವೆಚ್ಚ|ಖರ್ಚ|ಚಿಂತೆ/),
   ml: discovery(/ഓർഡ|ഓര്‍ഡ|പാഴ്സൽ/, /ബജറ്റ്|വില|ചെലവ|ആശങ്ക|തുക/),
+  pa: discovery(/ਆਰਡਰ|ਪਾਰਸਲ/, /ਬਜਟ|ਕੀਮਤ|ਖ਼?ਰਚ|ਚਿੰਤਾ|ਦਾਮ|ਫ਼ਿਕਰ/),
+  od: discovery(/ଅର୍ଡର|ପାର୍ସଲ/, /ବଜେଟ|ଦାମ|ଖର୍ଚ୍ଚ|ଚିନ୍ତା|ମୂଲ୍ୟ/),
+};
+
+// Follow-up and cancellation each have two facts that can be requested in either order.
+const laterQuestions: Partial<Record<SpokenLanguage, Record<number, RegExp[]>>> = {
+  pa: {
+    3: salesQuestions(3, /ਕਦੋਂ|ਕਦੋ|ਸਮਾਂ|ਵੇਲੇ|ਸੰਪਰਕ|ਮਾਧਿਅਮ|ਤਰੀਕੇ/, /ਜਾਣਕਾਰੀ|ਭੇਜ|ਫ਼?ਾਇਦਾ|ਮਦਦ|ਲੋੜ|ਕੰਮ ਆ/),
+    5: salesQuestions(5, /ਮੁਸ਼ਕਲ|ਮੁਸ਼ਕਲ|ਦਿੱਕਤ|ਔਖ|ਸਮੱਸਿਆ|ਕਿਉਂ|ਕਾਰਨ/, /ਮਦਦ|ਸਹਾਇਤਾ|ਵਿਖਾ|ਦਿਖਾ|ਸਮਝਾ|ਡੈਮੋ/),
+  },
+  od: {
+    3: salesQuestions(3, /କେବେ|ସମୟ|ଯୋଗାଯୋଗ|ମାଧ୍ୟମ/, /ସୂଚନା|ପଠା|ସାହାଯ୍ୟ|ଦରକାର|କାମରେ ଲାଗି/),
+    5: salesQuestions(5, /ଅସୁବିଧା|ସମସ୍ୟା|କଷ୍ଟ|କାହିଁକି|କାରଣ/, /ସାହାଯ୍ୟ|ସହାୟତା|ଦେଖା|ବୁଝା|ଡେମୋ/),
+  },
 };
 
 // The written exercises follow Parthi's shop. Sayan plays the customer
@@ -393,6 +431,8 @@ function sayanBrief(language: SpokenLanguage, prompt: string) {
     case "gu": return prompt.replace("પાર્થિ", "સાયન");
     case "kn": return prompt.replace("ಪಾರ್ಥಿ", "ಸಾಯನ್");
     case "ml": return prompt.replace("പാർഥിയുടെ", "സായന്റെ").replace("പാർഥി", "സായൻ");
+    case "pa": return prompt.replace("ਪਾਰਥੀ", "ਸਾਯਨ");
+    case "od": return prompt.replace("ପାର୍ଥୀ", "ସାୟନ");
   }
 }
 
@@ -407,7 +447,7 @@ export function roleScene(path: RolePath) {
 
   const sales = salesLesson(path.language, i);
   const signs = path.language === "bn" ? bnSales[i] : [...enSales[i], conclusion[i]];
-  const questions = i === 1 ? discoverySigns[path.language] ?? signs : signs;
+  const questions = (i === 1 ? discoverySigns[path.language] : laterQuestions[path.language]?.[i]) ?? signs;
   const goal = [
     partner === "Sayan" ? sayanBrief(path.language, sales.prompt) : sales.prompt,
     "Basic · ₹199 · " + sales.plans[0],

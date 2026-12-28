@@ -3,18 +3,13 @@ import { allowedLanguages, spokenLanguages, type Profile, type Skill, type Spoke
 import { SkillArt, skillCards, languageNames } from "./skills";
 import { useLocale } from "./locale";
 import { onboardingText } from "@/lib/entry-onboarding";
+import { htmlLanguage, nativeNames } from "@/lib/languages";
 
 type Option<T> = { id: T; label: string; icon?: LucideIcon; native?: string };
-const native: Partial<Record<Profile["language"], string>> = {
-  bn: "বাংলা",
-  ta: "தமிழ்",
-  te: "తెలుగు",
-  mr: "मराठी",
-  hi: "हिन्दी",
-  gu: "ગુજરાતી",
-  kn: "ಕನ್ನಡ",
-  ml: "മലയാളം",
-};
+function nativeLabel(id: Profile["language"]) {
+  if (id === "en" || id === "hinglish" || !(id in nativeNames)) return;
+  return nativeNames[id as SpokenLanguage];
+}
 export function Choices<T extends number | string>({
   label,
   value,
@@ -58,7 +53,7 @@ export function Choices<T extends number | string>({
               <Check size={17} aria-hidden="true" />
             )}
             {native && (
-              <small aria-hidden="true" lang={String(id)} dir="auto">
+              <small aria-hidden="true" lang={htmlLanguage(String(id))} dir="auto">
                 {native}
               </small>
             )}
@@ -134,7 +129,7 @@ export function AppLanguageChoices({
         items={spokenLanguages.map((id) => ({
           id,
           label: languageNames[id],
-          native: native[id],
+          native: nativeLabel(id),
         }))}
         select={onChange}
       />
@@ -167,7 +162,7 @@ export function LanguagePicker({
         items={allowedLanguages[skill].map((id) => ({
           id,
           label: languageNames[id],
-          native: native[id],
+          native: nativeLabel(id),
         }))}
         select={(language) => onChange({ ...value, language })}
       />

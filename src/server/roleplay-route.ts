@@ -46,7 +46,7 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
   try {
     const cookie = req.cookies.get(cookieName)?.value;
     const user = mode === "course" && cookie ? await currentProfile(cookie) : undefined;
-    if (mode === "course" && !user) return failure(401, "Sign in to practise.");
+    if (mode === "course" && !user) return failure(401, "Sign in to practice.");
     const type = req.headers.get("content-type")?.split(";")[0].trim().toLowerCase();
     const multipart = type === "multipart/form-data";
     if (!multipart && type !== "application/json") return failure(415, "Unsupported content.");
@@ -120,7 +120,7 @@ export async function handleRoleplay(req: NextRequest, mode: "course" | "direct"
         if (!existing.success) return failure(410, "This call expired. Start again.");
       }
     } else {
-      if (!user || !cookie) return failure(401, "Sign in to practise.");
+      if (!user || !cookie) return failure(401, "Sign in to practice.");
       if (!path.interview && (user.skill !== skill || user.language !== language || !canOpenLesson(user, path.lesson)))
         return failure(409, "Open an unlocked lesson on your current path.");
       owner = cookie;

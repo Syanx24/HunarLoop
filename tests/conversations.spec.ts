@@ -46,7 +46,7 @@ async function snapshot(page: Page, file: string) {
 async function expectComplete(page: Page, locale: SpokenLanguage = "en") {
   await expectPath(page, 24, locale);
   await expect(page.getByRole("heading", { name: translate(locale, "Path complete!") })).toBeVisible();
-  await expect(page.getByRole("button", { name: translate(locale, "Practise again") })).toBeVisible();
+  await expect(page.getByRole("button", { name: translate(locale, "Practice again") })).toBeVisible();
   await expect(page.getByText("330 XP", { exact: true })).toBeVisible();
 }
 
@@ -127,12 +127,12 @@ test("English communication completes 24 activities including a callback retry",
   await expectComplete(page);
 });
 
-test("sales opens all ten localizations and progresses independently in Bengali", async ({ page }) => {
+test("sales opens all localizations and progresses independently in Bengali", async ({ page }) => {
   test.setTimeout(240_000);
   await page.setViewportSize({ width: 360, height: 800 });
   const titles = new Set<string>();
   const languages = spokenLanguages;
-  expect(languages).toHaveLength(10);
+  expect(languages).toHaveLength(12);
   for (const language of languages) {
     await select(page, "sales", language, language === languages[0]);
     await seedSteps(page, "sales", language, 0, 3);

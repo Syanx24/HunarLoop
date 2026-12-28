@@ -172,7 +172,7 @@ test("mobile sign-up, step history, sign-in, saved settings and changing skills"
   await button("Continue").click();
   await expect(
     page.getByRole("group", { name: "Practice language" }).getByRole("radio"),
-  ).toHaveCount(10);
+  ).toHaveCount(12);
   await choose("Hinglish");
   await expect(page.getByText(/daily goal|\d+ min/i)).toHaveCount(0);
   await capture(page, info, "sales-languages");

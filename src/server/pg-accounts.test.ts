@@ -55,7 +55,7 @@ it("provisions a fresh verified account once and preserves edits and separate le
   expect((await change(login)).profile).toMatchObject({accountId:id,name:"Rina",journey:{cursor:3,xp:20,streak:1,skipped:[2]}});
   await record(2);
   await record(3);
-  for(const [skill,language] of [["dsa","java"],["aiml","python"],["sales","gu"],["communication","en"]]) {
+  for(const [skill,language] of [["dsa","java"],["aiml","python"],["sales","gu"],["sales","pa"],["sales","od"],["communication","en"]]) {
     expect((await change({action:"update",skill,language})).profile?.journey?.cursor).toBe(0);
     await change({action:"activity",skill,language,step:0,result:"pass"});
   }

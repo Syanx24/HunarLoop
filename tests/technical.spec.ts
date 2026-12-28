@@ -118,7 +118,7 @@ async function solve(
   }
   if (index === 5) {
     await expect(page.getByRole("heading", { name: "Path complete!" })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Practise again" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Practice again" })).toBeVisible();
   }
   const saved = await page.request.get("/api/account");
   expect((await saved.json()).profile).toMatchObject({

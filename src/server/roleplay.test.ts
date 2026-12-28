@@ -82,7 +82,7 @@ it("provides six complete three-turn conversations per path, no paid calls for s
         if (skill === "sales" && state.partner === "Sayan") {
           expect(state.goal).toContain({
             en: "Sayan", hinglish: "सायन", hi: "सायन", bn: "সায়ন", ta: "சாயன",
-            te: "సాయన్", mr: "सायन", gu: "સાયન", kn: "ಸಾಯನ್", ml: lesson === 2 ? "സായന്റെ" : "സായൻ",
+            pa: "ਸਾਯਨ", od: "ସାୟନ", te: "సాయన్", mr: "सायन", gu: "સાયન", kn: "ಸಾಯನ್", ml: lesson === 2 ? "സായന്റെ" : "സായൻ",
           }[language]);
         }
         for (let turn = 0; turn < 3; turn++) {

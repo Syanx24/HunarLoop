@@ -32,30 +32,30 @@ test("About follows the landing language while the team stays in English", async
   }
 });
 
-test("switching between the ten app languages preserves a learner's track", async ({page}, info) => {
+test("switching between app languages preserves a learner's track", async ({page}, info) => {
   test.setTimeout(120_000);
-  const languages = ["en", "hinglish", "bn", "ta", "te", "mr", "hi", "gu", "kn", "ml"];
+  const languages = ["en", "hinglish", "bn", "ta", "te", "mr", "hi", "gu", "kn", "ml", "pa", "od"];
   expect(spokenLanguages).toEqual(languages);
   expect(Object.keys(nativeNames)).toEqual(languages);
   await page.setViewportSize({width: 370, height: 830});
   const picker = page.locator("[data-app-language]");
   await page.goto("/");
-  await expect(picker.locator("option")).toHaveCount(10);
+  await expect(picker.locator("option")).toHaveCount(12);
   const widthCheck = async () => {
     await page.evaluate(() => document.fonts.ready.then(() => true));
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(370);
   };
   for (const code of languages) {
     await picker.selectOption(code);
-    await expect(page.locator("html")).toHaveAttribute("lang", code === "hinglish" ? "hi" : code);
+    await expect(page.locator("html")).toHaveAttribute("lang", htmlLanguage(code));
     await widthCheck();
   }
   await page.goto("/login");
   await expect(picker).toHaveCount(0);
-  await expect(page.locator("html")).toHaveAttribute("lang", "ml");
+  await expect(page.locator("html")).toHaveAttribute("lang", "or");
   await widthCheck();
   await page.goto("/");
-  await expect(picker).toHaveValue("ml");
+  await expect(picker).toHaveValue("od");
   await picker.selectOption("bn");
   await page.goto("/signup");
   await expect(picker).toHaveCount(0);
@@ -77,7 +77,7 @@ test("switching between the ten app languages preserves a learner's track", asyn
     await settings.click();
     await expect(page.locator('.schedule-dsa input[value="cpp"]')).toBeChecked();
     const grid = page.locator(".schedule-display");
-    await expect(grid.getByRole("radio")).toHaveCount(10);
+    await expect(grid.getByRole("radio")).toHaveCount(12);
     await grid.locator('label:has(input[value="' + code + '"])').click();
     await page.locator(".advance").click();
     await expect(settings).toHaveText(nativeNames[code]);
@@ -155,7 +155,7 @@ test("Sales uses one saved language for the path, matching exercise and feedback
   await seedSteps(page, "sales", "bn", 0, 4);
   await checkMatching("bn");
   await settings.click();
-  await expect(grid.getByRole("radio")).toHaveCount(10);
+  await expect(grid.getByRole("radio")).toHaveCount(12);
   await expect(grid.locator('input[value="bn"]')).toBeChecked();
   await grid.locator('label:has(input[value="kn"])').click();
   await page.locator(".round-back").click();

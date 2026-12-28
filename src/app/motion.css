@@ -425,7 +425,12 @@
     rotate: -8deg;
     translate: 0 -5px;
   }
-  .how-section li:hover .pal-eyes,
+  /* Blink inside the eye group so hovering never resets its timed loop. */
+  .how-section[data-blinking] .companion:hover .pal-eyes > g {
+    transform-box: fill-box;
+    transform-origin: center;
+    animation: blink 240ms ease-in-out;
+  }
   .pal-cheer .pal-eyes {
     animation: blink 0.38s 0.16s;
   }

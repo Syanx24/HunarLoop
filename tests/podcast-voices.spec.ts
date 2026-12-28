@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { test, expect, type Page } from "@playwright/test";
+import { htmlLanguage } from "../src/lib/languages";
 import { spokenLanguages } from "../src/lib/profile";
 import { resume, seedSteps } from "./activity-flow";
 
@@ -103,13 +104,13 @@ for (const skill of ["dsa", "aiml", "sales"] as const) {
     test.setTimeout(90_000);
     const { server, start, button, picker, lines, audio } = await openPodcast(page, skill);
     await expect(picker).toHaveValue("en");
-    await expect(picker.locator("option")).toHaveCount(10);
+    await expect(picker.locator("option")).toHaveCount(spokenLanguages.length);
     for (const [index, spoken] of spokenLanguages.entries()) {
       if (index) await picker.selectOption(spoken);
       await expect(start).toBeEnabled();
       await expect(page.getByRole("main")).not.toContainText("LoopCredit");
       await expect(button("Skip podcast")).toBeEnabled();
-      const lang = spoken === "hinglish" ? "hi" : spoken;
+      const lang = htmlLanguage(spoken);
       await expect(lines.locator('span[lang="' + lang + '"]')).toHaveCount(4);
       await expect(lines.first()).toBeDisabled();
       await expect(audio).not.toHaveAttribute("src", /.+/);
@@ -126,7 +127,7 @@ for (const skill of ["dsa", "aiml", "sales"] as const) {
     await button("Pause podcast").click();
     await button("Play podcast").click();
     await expect(button("Pause podcast")).toBeVisible();
-    expect(server.posts).toHaveLength(10);
+    expect(server.posts).toHaveLength(spokenLanguages.length);
     expect(server.mp3s).toEqual([]);
   });
 }

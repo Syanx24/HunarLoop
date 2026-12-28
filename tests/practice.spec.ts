@@ -17,11 +17,11 @@ async function loadExample(page: Page) {
   await page.evaluate(() => document.fonts.ready.then(() => true));
 }
 
-test("guest practice supports all ten question and callback languages on mobile", async ({ page }) => {
+test("guest practice supports all question and callback languages on mobile", async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await loadExample(page);
   const picker = page.getByLabel("Practice language");
-  await expect(picker.locator("option")).toHaveCount(10);
+  await expect(picker.locator("option")).toHaveCount(spokenLanguages.length);
   for (const language of spokenLanguages) {
     await picker.selectOption(language);
     const quote = page.locator(".caller .quote");

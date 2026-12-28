@@ -114,8 +114,8 @@ it("replays a saved Bengali lesson for a different account after a module reload
   expect(send).not.toHaveBeenCalled();
 });
 
-it("routes all ten spoken languages independently of the Sales path and replays each cached mix", async () => {
-  using data = mkdtempDisposableSync(join(tmpdir(), "hunarloop-ten-voices-"));
+it("routes all spoken languages independently of the Sales path and replays each cached mix", async () => {
+  using data = mkdtempDisposableSync(join(tmpdir(), "hunarloop-voices-"));
   vi.stubEnv("HUNARLOOP_DATA_DIR", data.path);
   configureCredits(true, 20);
   vi.stubEnv("SARVAM_API_KEY", "mock-only");
@@ -140,7 +140,7 @@ it("routes all ten spoken languages independently of the Sales path and replays 
       expect(requests).toContainEqual(expect.objectContaining({
         text,
         language_code: (spoken === "hinglish" ? "hi" : spoken) + "-IN",
-        speaker: expect.stringContaining("_" + (spoken === "hinglish" ? "enhi" : spoken) + "_"),
+        speaker: expect.stringContaining("_" + (spoken === "hinglish" ? "enhi" : spoken === "od" ? "or" : spoken) + "_"),
       }));
     }
     send.mockClear();

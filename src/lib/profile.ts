@@ -2,7 +2,7 @@ const tracks = {
   dsa: ["c", "cpp", "java", "python"],
   aiml: ["python"],
   communication: ["en"],
-  sales: ["en", "hinglish", "bn", "ta", "te", "mr", "hi", "gu", "kn", "ml"],
+  sales: ["en", "hinglish", "bn", "ta", "te", "mr", "hi", "gu", "kn", "ml", "pa", "od"],
 } as const;
 
 export const spokenLanguages = tracks.sales;

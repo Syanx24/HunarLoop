@@ -1,0 +1,146 @@
+.landing :global(.how-section) {
+  position: relative;
+  isolation: isolate;
+  background: none;
+}
+
+/* Expand the colour behind the steps without moving their text or anchors. */
+.landing :global(.how-section)::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  border-radius: inherit;
+  background: var(--teal);
+}
+
+.headline {
+  display: block;
+}
+
+.heart {
+  display: inline-block;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing :global(.hero-visual) {
+    background: url("/skate-sky.svg") no-repeat center / 100% 100%;
+  }
+
+  /* Follow the seven-degree slope of the board, keeping its nose in frame. */
+  .landing :global(.hero-art) {
+    transform: translate3d(calc(10.5% * var(--ride, 0)), calc(-1.61% * var(--ride, 0)), 0);
+  }
+
+  @supports (animation-timeline: scroll()) {
+    .headline {
+      /* Keep the timeline out of the animation shorthand when CSS is minified. */
+      animation-name: drift;
+      animation-timing-function: linear;
+      animation-fill-mode: both;
+      animation-timeline: scroll(root);
+      animation-range: 0px min(70vh, 520px);
+    }
+  }
+
+  .landing {
+    --card-lift: 32px;
+  }
+
+  /* Replace the shared on-load card animation with a single viewport entrance. */
+  .landing :global(.skill-card) {
+    animation: none;
+  }
+
+  .landing :is(:global(.skill-card), details):nth-child(2),
+  .landing :global(.how-section) li:nth-child(2) { --wait: 90ms; }
+  .landing :is(:global(.skill-card), details):nth-child(3),
+  .landing :global(.how-section) li:nth-child(3) { --wait: 180ms; }
+  .landing :is(:global(.skill-card), details):nth-child(4) { --wait: 270ms; }
+
+  .landing h2[data-arrived],
+  .landing [data-language-map][data-arrived],
+  .landing details[data-arrived],
+  .landing footer[data-arrived] > :not(:global(.logo)) {
+    animation: rise 480ms var(--settle) var(--wait, 0ms) backwards;
+  }
+
+  .landing :global(.skill-cards) :global(.skill-card)[data-arrived],
+  .landing :global(.how-section) li[data-arrived] {
+    animation: cardRise 620ms cubic-bezier(.2, .85, .29, 1.33) var(--wait, 0ms) backwards;
+  }
+
+  .landing :global(.skill-card)[data-arrived] :global(.skill-art) svg,
+  .landing :global(.how-section) li[data-arrived] :global(.companion) {
+    animation: pop 510ms var(--spring) calc(90ms + var(--wait, 0ms)) backwards;
+  }
+
+  .landing [data-language-map][data-arrived] h2 {
+    animation: rise 480ms var(--settle) 90ms backwards;
+  }
+
+  .landing [data-language-map] [data-pair][data-arrived] {
+    animation: unfold 600ms var(--settle) backwards;
+    --start-scale: .92;
+  }
+
+  .landing :global(.how-section)[data-arrived]::before {
+    animation: unfold 540ms var(--settle) backwards;
+  }
+
+  /* Start all three clocks together, even when mobile rows enter separately. */
+  .landing :global(.how-section) li { --blink-offset: 0s; }
+  .landing :global(.how-section) li:nth-child(2) { --blink-offset: 2s; }
+  .landing :global(.how-section) li:nth-child(3) { --blink-offset: 4s; }
+  .landing :global(.how-section)[data-blinking] {
+    --blink-state: running;
+  }
+  .landing :global(.how-section) ol:has(> li[data-arrived]) :global(.pal-eyes) {
+    animation: blink 6s ease-in-out calc(1.5s + var(--blink-offset)) infinite;
+    animation-play-state: var(--blink-state, paused);
+  }
+
+  .landing footer[data-arrived] .heart {
+    animation: beat 2s ease-in-out 420ms infinite paused;
+  }
+  .landing footer[data-beating] .heart {
+    animation-play-state: running;
+  }
+
+  /* Keep keyboard targets visible without restarting an entrance on blur. */
+  .landing [data-arrived]:focus-within {
+    opacity: 1 !important;
+    translate: none !important;
+  }
+
+  @media (max-width: 800px) {
+    .landing { --card-lift: 28px; }
+    .landing :global(.skill-card):nth-child(3) { --wait: 0ms; }
+    .landing :global(.skill-card):nth-child(4) { --wait: 90ms; }
+  }
+}
+
+@keyframes drift {
+  to { translate: 0 -20px; opacity: .5; }
+}
+@keyframes rise {
+  from { translate: 0 18px; opacity: 0; }
+}
+@keyframes cardRise {
+  from { translate: 0 var(--card-lift); opacity: 0; }
+}
+@keyframes pop {
+  from { scale: .72; opacity: 0; }
+}
+@keyframes unfold {
+  from { scale: var(--start-scale, .967); }
+}
+@keyframes blink {
+  0%, 4%, 100% { scale: 1; }
+  2% { scale: 1 .09; }
+}
+@keyframes beat {
+  0%, 15%, 34%, 100% { scale: 1; }
+  8.5% { scale: 1.28; }
+  22.5% { scale: 1.18; }
+}

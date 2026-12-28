@@ -13,6 +13,8 @@ export const voices = {
   gu: ["pooja_gu_conversational", "bhavik_gu_conversation"],
   kn: ["chaitra_kn_conversation", "chetan_kn_conversation"],
   ml: ["anagha_ml_companion", "midhun_ml_companion"],
+  pa: ["harpreet_pa_narration", "anand_pa_conversation"],
+  od: ["rashmita_or_companion", "niranjan_or_companion"],
 } as const satisfies Record<SpokenLanguage, readonly [string, string]>;
 
 export function customerVoice(language: SpokenLanguage) {

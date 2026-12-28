@@ -60,7 +60,7 @@ test("low balances explain the three-credit minimum without opening a paid call"
   expect(starts).toBe(0);
 });
 
-async function practise(page: Page, skill: Skill) {
+async function practice(page: Page, skill: Skill) {
   const language = calls[skill];
   await page.goto("/practice/" + skill);
   const scene = page.locator("[data-roleplay]");
@@ -95,22 +95,26 @@ async function practise(page: Page, skill: Skill) {
 
 test("standalone Sales follows the selected app language and leaves Communication in English", async ({ page }) => {
   await page.goto("/practice/sales");
+  const practiceLinks = page.locator('a[href^="/practice"]');
+  await expect(page.locator('[data-roleplay="sales"]')).toBeVisible();
+  await expect(practiceLinks).toHaveCount(0);
   const picker = page.locator("[data-app-language]");
   await expect(picker.locator("option")).toHaveCount(spokenLanguages.length);
   for (const language of spokenLanguages) {
     await picker.selectOption(language);
-    await expect(page.locator('[aria-current="page"] small')).toHaveText(nativeNames[language]);
+    await expect(page.locator('[data-roleplay="sales"] aside')).toContainText(nativeNames[language]);
     await expect(page.locator("[data-roleplay] h1")).toHaveText(callText[language].sales);
     await checkWidth(page);
   }
   await page.reload();
-  await expect(picker).toHaveValue("ml");
-  await page.locator('a[href="/practice/communication"]').click();
+  await expect(picker).toHaveValue("od");
+  await page.goto("/practice/communication");
+  await expect(page.locator('[data-roleplay="communication"]')).toBeVisible();
+  await expect(practiceLinks).toHaveCount(0);
   await expect(page.locator("[data-roleplay] h1")).toHaveText(callText.en.communication);
   await expect(picker).toHaveCount(0);
-  await expect(page.locator('a[href="/practice/sales"] small')).toHaveText(nativeNames.ml);
-  await page.locator('a[href="/practice/sales"]').click();
-  await expect(picker).toHaveValue("ml");
+  await page.goto("/practice/sales");
+  await expect(picker).toHaveValue("od");
 });
 
 for (const skill of ["communication", "sales"] as const) {
@@ -119,7 +123,7 @@ for (const skill of ["communication", "sales"] as const) {
     if (skill === "communication") {
       await page.context().addCookies([{ name: "hunarloop_locale", value: "bn", url: "http://127.0.0.1:3137" }]);
     }
-    await practise(page, skill);
+    await practice(page, skill);
     expect(await profile(page)).toBeNull();
   });
 
@@ -181,7 +185,7 @@ test("direct practice preserves the signed-in learner's course, progress and XP"
   const before = await profile(page);
   expect(before).toMatchObject({ ...track, journey: { cursor: 1 } });
   for (const skill of ["communication", "sales"] as const) {
-    await practise(page, skill);
+    await practice(page, skill);
     expect(await profile(page)).toEqual(before);
   }
 });

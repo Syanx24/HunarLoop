@@ -18,10 +18,8 @@
       .ribbon { transform-origin: 237px 154px; animation: flutter 3s ease-in-out infinite; }
       .wind { animation: slipstream 1.5s linear infinite; }
       .trail { animation: breeze 3s linear infinite; }
-      .cloud { animation: drift 6s ease-in-out infinite; }
       .shine { transform-box: fill-box; transform-origin: center; animation: glint 3s ease-in-out infinite; }
       .near { animation-delay: -1s; }
-      .far { animation-delay: -2s; }
       .low { animation-delay: -.65s; }
     }
     @keyframes glide {
@@ -97,34 +95,18 @@
       100% { transform: translateX(-37px); opacity: 0; }
     }
     @keyframes breeze { to { stroke-dashoffset: 68; } }
-    @keyframes drift {
-      0%, 100% { transform: translate(0, 0); }
-      50% { transform: translate(-19px, 3px); }
-    }
     @keyframes glint {
       0%, 100% { transform: scale(.8) rotate(-6deg); }
       38% { transform: scale(1.09) rotate(5deg); }
       67% { transform: scale(.92) rotate(0); }
     }
   </style>
-  <!-- Wind and cloud bank -->
-  <g fill="#fffef2">
-    <path class="cloud" d="M438 110q2-16 21-16 9-34 40-18 21-48 59-2 15-9 31 9l24 1v26z"/>
-    <path class="cloud far" d="M1 320q4-14 23-13 13-30 41-15 8-7 23-2 26 0 29 16h21q17 1 17 11z"/>
-    <ellipse class="cloud near" cx="74" cy="265" rx="26" ry="6"/>
-    <ellipse class="cloud low" cx="423" cy="64" rx="22" ry="6"/>
-    <ellipse class="cloud far" cx="563" cy="152" rx="30" ry="7"/>
-  </g>
+  <!-- Speed lines travel with the rider. The clouds sit on a separate plane. -->
   <g stroke="#272026" stroke-width="3.7" stroke-linecap="round">
     <path class="wind near" d="M72 236l68-3m-22-11 35-1"/>
     <path class="wind low" d="M43 359l102-4m-48 19 66-5M128 389l34-2"/>
     <path d="M499 211l35-16m-27 30 25-1m-32 13 14 9M365 89l15-20m-3 32 27-8"/>
     <path class="trail" d="M30 184c74-31 69-108 35-90s17 70 103 7" stroke-dasharray="6 11" stroke-width="2.7"/>
-  </g>
-  <g fill="#211d19">
-    <path class="shine low" d="M120 44q5 24 20 25-20 2-20 23-3-23-21-23 17-2 21-25"/>
-    <path class="shine near" d="M531 261q3 19 19 20-17 4-19 22-1-17-19-22 16-2 19-20"/>
-    <path class="shine far" d="M128 258q0 10 10 12-10 1-10 12-3-12-12-12 10-2 12-12"/>
   </g>
   <!-- Kicked-up deck -->
   <g class="ride">

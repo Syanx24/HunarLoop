@@ -306,7 +306,6 @@ export function LiveRoleplay({
                 onClick={onSkip}>
                 {interview ? t("Back to my path") : labels.skip} <ArrowRight size={16} aria-hidden />
               </button>}
-              {direct && <Link className={s.link} href="/practice">{labels.back}</Link>}
             </div>
             {canStart && <p className={s.note}>{c.autoPrivacy}</p>}
           </>

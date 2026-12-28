@@ -57,6 +57,21 @@ async function savedSession() {
 }
 
 describe("Postgres roleplay", { timeout: 40_000 }, () => {
+  it.each(["pa", "od"] as const)("keeps a guided %s Sales call in the selected script through feedback", async language => {
+    const script = language === "pa" ? /\p{Script=Gurmukhi}/u : /\p{Script=Oriya}/u;
+    const sales = directCalls(language).sales;
+    let state = await startRole(cookie, sales);
+    for (let i = 0; i < 3; i++) {
+      expect(state.turns[i].prompt).toMatch(script);
+      const sample = state.samples[0];
+      expect(sample).toMatch(script);
+      state = await withRole(cookie, sales, state.id, null, session => reply(session, i, sample, true));
+    }
+    expect(state.report?.score).toBe(100);
+    expect(state.report?.next).toMatch(script);
+    expect(provider).not.toHaveBeenCalled();
+  });
+
   it("resumes a guided guest call without billing, enforcing the sign-in, path and expiry", async () => {
     const first = await startRole(cookie, path);
     await expect(withRole(randomUUID(), path, first.id, null, endRole)).rejects.toMatchObject({ status: 410 });

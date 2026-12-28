@@ -9,7 +9,7 @@ import { salesEpisode } from "./sales-episodes";
 import { salesLesson } from "./sales";
 import cues from "./episode-cues.json";
 
-test("every lesson has a matching podcast, four timed turns and a milestone", () => {
+test("all lessons have four podcast turns and bundled recordings match their scripts", () => {
   const tracks = new Set<string>();
   for (const course of skills) {
     expect(course.lessons.length).toBe(lessonCount);
@@ -24,9 +24,20 @@ test("every lesson has a matching podcast, four timed turns and a milestone", ()
             ? salesEpisode(language, i)
             : coreEpisode(course.id, i);
         const data = cues[key as keyof typeof cues];
-        expect(data, key).toBeDefined();
         expect(lines).toHaveLength(4);
         expect(lines.every((text) => text.trim().length > 0)).toBe(true);
+        if (course.id === "sales") {
+          const lesson = salesLesson(language, i);
+          expect(lesson.replies[lesson.answer][0].length).toBeGreaterThan(0);
+          if (language === "en")
+            expect(lesson.title).toBe(course.lessons[i][0]);
+        }
+        // These languages use on-demand Bulbul audio and have no bundled MP3.
+        if (language === "pa" || language === "od") {
+          expect(data).toBeUndefined();
+          continue;
+        }
+        expect(data, key).toBeDefined();
         expect(data.hash, key).toEqual(
           createHash("sha256")
             .update(JSON.stringify(lines))
@@ -46,12 +57,6 @@ test("every lesson has a matching podcast, four timed turns and a milestone", ()
           1,
         );
         tracks.add(key);
-        if (course.id === "sales") {
-          const lesson = salesLesson(language, i);
-          expect(lesson.replies[lesson.answer][0].length).toBeGreaterThan(0);
-          if (language === "en")
-            expect(lesson.title).toBe(course.lessons[i][0]);
-        }
       }
     }
   }

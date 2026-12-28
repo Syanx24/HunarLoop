@@ -85,7 +85,7 @@ export const skills = [
   {
     id: "sales",
     name: "Sales",
-    task: "Practise in 10 languages",
+    task: "Practice in 12 languages",
     milestones: ["Customer needs", "Closing and follow-up", "Customer loyalty"],
     lessons: [
       [

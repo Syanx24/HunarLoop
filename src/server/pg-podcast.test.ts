@@ -114,6 +114,19 @@ it("does not spend on a preview, unready storage, or a missing replay", async ()
   expect(fetchMedia).not.toHaveBeenCalled();
 });
 
+it("caches Punjabi and Odia separately and replays both without synthesizing again", async () => {
+  for (const locale of ["pa", "od"] as const) {
+    const lines = podcastTurns("sales", 0, locale);
+    expect(await missingPodcastTurns(lines)).toHaveLength(4);
+    const first = await renderPodcast(lines);
+    const replay = await renderPodcast(lines, false);
+    expect(replay.audio.equals(first.audio)).toBe(true);
+    const saved = await sql("select voice from podcast_lines where locale = $1", [locale]);
+    expect(saved.rows.map(row => row.voice).sort()).toEqual(lines.map(line => line.speaker).sort());
+  }
+  expect(synthesize).toHaveBeenCalledTimes(8);
+});
+
 it("serializes workers in PostgreSQL, preserving the line, episode and MP3 identities", async () => {
   const [a, b] = await Promise.all([
     renderPodcast(turns),

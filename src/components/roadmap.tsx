@@ -199,7 +199,7 @@ export function Roadmap({ profile, error, start, onSkill, onSettings, onLogout, 
             </p>
             <div className={styles.actions}>
               <button className="pill" data-resume onClick={() => start(current)}>
-                {finished ? t("Practise again") : current ? t("Continue learning") : t("Start lesson")}
+                {finished ? t("Practice again") : current ? t("Continue learning") : t("Start lesson")}
                 <ArrowRight size={18} aria-hidden />
               </button>
               {review.length > 0 && (

@@ -16,8 +16,21 @@ const questions: Record<SpokenLanguage, [string, string]> = {
   mr: ["तुमचं मासिक बजेट किती आहे?", "दर महिन्याला किती ऑर्डर येतात?"],
   gu: ["તમારું માસિક બજેટ કેટલું છે?", "મહિને કેટલા ઓર્ડર આવે છે?"],
   kn: ["ನಿಮ್ಮ ತಿಂಗಳ ಬಜೆಟ್ ಎಷ್ಟು?", "ತಿಂಗಳಿಗೆ ಎಷ್ಟು ಆರ್ಡರ್ ಬರುತ್ತವೆ?"],
+  pa: ["ਤੁਹਾਡਾ ਮਹੀਨੇ ਦਾ ਬਜਟ ਕੀ ਹੈ?", "ਹਰ ਮਹੀਨੇ ਕਿੰਨੇ ਆਰਡਰ ਆਉਂਦੇ ਹਨ?"],
+  od: ["ମାସକୁ କେତେ ଖର୍ଚ୍ଚ କରିପାରିବେ?", "ମାସରେ କେତୋଟି ଅର୍ଡର ଆସେ?"],
   ml: ["നിങ്ങളുടെ പ്രതിമാസ ബജറ്റ് എത്രയാണ്?", "മാസത്തിൽ എത്ര ഓർഡറുകൾ ലഭിക്കും?"],
 };
+
+it.each([
+  ["pa", 3, "ਮੈਂ ਮੁੜ ਸੰਪਰਕ ਕਦੋਂ ਕਰਾਂ?", "ਕਿਹੜੀ ਜਾਣਕਾਰੀ ਭੇਜਾਂ?"],
+  ["pa", 5, "ਕੀ ਦਿੱਕਤ ਆਈ ਹੈ?", "ਕੀ ਮੈਂ ਮਦਦ ਕਰ ਸਕਦਾ ਹਾਂ?"],
+  ["od", 3, "କେବେ ଯୋଗାଯୋଗ କରିବି?", "ଆପଣଙ୍କୁ କେଉଁ ସୂଚନା ଦରକାର?"],
+  ["od", 5, "କେଉଁ ସମସ୍ୟା ହେଉଛି?", "ମୁଁ ସାହାଯ୍ୟ କରିବି କି?"],
+] as const)("routes both %s Sales follow-ups in lesson %i", (language, lesson, first, second) => {
+  const scene = roleScene({ skill: "sales", language, lesson });
+  expect(localMark(scene, [], first).stage).toBe(0);
+  expect(localMark(scene, [], second).stage).toBe(1);
+});
 
 it.each(spokenLanguages)("answers the two Sales discovery questions in either order in %s", language => {
   const scene = roleScene(directCalls(language).sales);

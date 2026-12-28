@@ -1,5 +1,6 @@
 import { MessageCircle } from "lucide-react";
 import { interviewLabels } from "@/lib/interview-copy";
+import { htmlLanguage } from "@/lib/languages";
 import type { SpokenLanguage } from "@/lib/profile";
 import type { SupportTicket } from "@/lib/support";
 import { supportCopy } from "@/lib/support-copy";
@@ -8,7 +9,7 @@ import { skillById, localizedLanguageName } from "./skills";
 import s from "./support-details.module.css";
 
 export function reportTime(at: number, locale: SpokenLanguage) {
-  return new Intl.DateTimeFormat(locale === "hinglish" ? "en-IN" : locale + "-IN", {
+  return new Intl.DateTimeFormat(locale === "hinglish" ? "en-IN" : htmlLanguage(locale) + "-IN", {
     day: "numeric", month: "short", year: "numeric", hour: "numeric", minute: "2-digit",
     timeZone: "Asia/Kolkata",
   }).format(at);

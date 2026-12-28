@@ -1,14 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useId, type PointerEvent } from "react";
+import { useEffect, useId, useRef } from "react";
 import { LoopMark } from "./loop-mark";
 import styles from "./brand.module.css";
 
-function drawBrand(event: PointerEvent<HTMLAnchorElement>) {
-  const link = event.currentTarget;
+function drawBrand(link: HTMLAnchorElement) {
   if (
-    event.pointerType !== "mouse" || !link.closest("header") ||
     link.dataset.drawing || matchMedia("(prefers-reduced-motion: reduce)").matches
   ) return;
 
@@ -20,10 +18,22 @@ function drawBrand(event: PointerEvent<HTMLAnchorElement>) {
   });
 }
 
-export function Brand() {
+export function Brand({ animateOnMount }: { animateOnMount?: boolean }) {
   const gradient = useId();
+  const link = useRef<HTMLAnchorElement>(null);
+
+  useEffect(() => {
+    if (animateOnMount && link.current) drawBrand(link.current);
+  }, [animateOnMount]);
+
   return (
-    <Link className={`logo ${styles.brand}`} href="/" aria-label="HunarLoop home" onPointerEnter={drawBrand}>
+    <Link ref={link} className={`logo ${styles.brand}`} href="/" aria-label="HunarLoop home"
+      lang="en" translate="no"
+      onPointerEnter={event => {
+        if (event.pointerType === "mouse" && event.currentTarget.closest("header")) {
+          drawBrand(event.currentTarget);
+        }
+      }}>
       <LoopMark />
       <span className={styles.word}>
         <span>Hunar</span><span>Loop</span>
