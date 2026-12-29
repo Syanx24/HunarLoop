@@ -542,7 +542,8 @@ export function creditReport(ids: string[]): Promise<CreditReport> {
   return billing(async db => {
     const { day, enabled, cap, left } = await budget(db);
     const month = day.slice(0, 7) + "-01";
-    const adminId = ids.find(isCreditAdmin);
+    const uniqueIds = [...new Set(ids)];
+    const adminIds = new Set(uniqueIds.filter(isCreditAdmin));
     const { rows } = await db.query<{ account_id: string | null; feature: CreditFeature; today: string; month: string }>(`
       select account_id,feature,coalesce(sum(amount_micros) filter (where day=$1),0) as today,sum(amount_micros) as month
       from spend where day between $2 and $1 group by account_id,feature`, [day, month]);
@@ -552,7 +553,10 @@ export function creditReport(ids: string[]): Promise<CreditReport> {
       add(totals, "all", today, monthly);
       add(totals, row.feature, today, monthly);
       if (row.account_id) add(totals, row.account_id, today, monthly);
-      if (row.account_id === adminId) add(totals, "admin:" + row.feature, today, monthly);
+      if (row.account_id && adminIds.has(row.account_id)) {
+        add(totals, "admin", today, monthly);
+        add(totals, "admin:" + row.feature, today, monthly);
+      }
     }
     const usage = (prefix = "") => features.map(feature => ({ feature, ...spent(totals.get(prefix + feature)) }));
     const { rows: [cache] } = await db.query<{ today: string; month: string; hits: string }>(`
@@ -560,12 +564,11 @@ export function creditReport(ids: string[]): Promise<CreditReport> {
         coalesce(sum(amount_micros),0) as month,coalesce(sum(hits),0) as hits
       from savings where day between $2 and $1`, [day, month]);
     let adminUsage: CreditReport["adminUsage"];
-    if (adminId) {
+    if (adminIds.size) {
       const { rows: [admin] } = await db.query<{ claimed: string }>(
-        "select coalesce(sum(mock),0) as claimed from ledger where account_id=$1 and kind='admin'", [adminId]);
-      adminUsage = { ...spent(totals.get(adminId)), claimed: Number(admin.claimed), features: usage("admin:") };
+        "select coalesce(sum(mock),0) as claimed from ledger where account_id=any($1::text[]) and kind='admin'", [[...adminIds]]);
+      adminUsage = { ...spent(totals.get("admin")), claimed: Number(admin.claimed), features: usage("admin:") };
     }
-    const uniqueIds = [...new Set(ids)];
     const wallets = await snapshots(db, uniqueIds, enabled && left > 0);
     const users = uniqueIds.flatMap(id => {
       const wallet = wallets.get(id);

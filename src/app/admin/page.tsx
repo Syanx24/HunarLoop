@@ -21,7 +21,7 @@ function Identity({ account }: { account: AdminAccount }) {
     <strong><bdi>{account.name}</bdi></strong>
     <span dir="ltr">{account.email}</span>
     {account.blocked && <span className={s.blocked}>Blocked</span>}
-    {account.admin && <span className={s.admin}>Your admin account</span>}
+    {account.admin && <span className={s.admin}>Admin account</span>}
   </span>;
 }
 
@@ -82,8 +82,7 @@ export default function Admin() {
   const accounts = report?.accounts ?? [];
   const byId = new Map(accounts.map(account => [account.id, account]));
   const wallets = new Map(report?.users.map(user => [user.id, user]));
-  const admin = accounts.find(account => account.admin);
-  const adminWallet = admin && wallets.get(admin.id);
+  const adminWallets = (report?.users ?? []).filter(user => byId.get(user.id)?.admin);
   const usage = report?.adminUsage;
   const query = filter.trim().toLowerCase();
   const matches = accounts.filter(({ name, email, id }) =>
@@ -163,18 +162,18 @@ export default function Admin() {
       </div>
       {usage && <section aria-labelledby="admin-usage-title" className={s.adminUsage}>
         <div>
-          <h2 id="admin-usage-title">Your admin usage</h2>
-          <p>Your account’s estimated API costs are included in the shared daily budget.</p>
+          <h2 id="admin-usage-title">Admin usage</h2>
+          <p>Estimated API costs for all admins count toward the shared daily budget.</p>
           <div className={s.creditStats}>
-            <span><strong>{adminWallet?.balance ?? 0}</strong> Available</span>
+            <span><strong>{adminWallets.reduce((sum, user) => sum + user.balance, 0)}</strong> Available</span>
             <span><strong>{usage.claimed}</strong> Claimed</span>
-            <span><strong>{adminWallet?.consumed ?? 0}</strong> Used</span>
+            <span><strong>{adminWallets.reduce((sum, user) => sum + user.consumed, 0)}</strong> Used</span>
           </div>
-          <small>Claimed and used are lifetime totals for this account.</small>
-          {adminWallet && <details>
-            <summary>Credit history</summary>
-            <Ledger history={adminWallet.history} />
-          </details>}
+          <small>Claimed and used are lifetime totals for current admin accounts.</small>
+          {adminWallets.map(user => <details key={user.id}>
+            <summary>Credit history · <bdi>{byId.get(user.id)?.name}</bdi></summary>
+            <Ledger history={user.history} />
+          </details>)}
         </div>
         <div>
           <div className={s.line}><b>Feature</b><b>Today</b><b>Month</b></div>

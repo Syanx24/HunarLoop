@@ -81,7 +81,25 @@ describe("LoopCredits", { timeout: 20_000 }, () => {
     expect(() => requestTopUp(user, 1, "c")).toThrow();
   });
 
+  it("combines admin spending and claims once per account without mixing wallets or learner costs", () => {
+    const first = "a".repeat(32), second = "b".repeat(32);
+    vi.stubEnv("HUNARLOOP_ADMIN_ID", `${first}, ${second},${first}`);
+    configureCredits(true, 1);
+    reserveSpend({ ...podcast, userId: first }, 100_000);
+    reserveSpend({ ...podcast, userId: second }, 200_000);
+    reserveSpend(podcast, 400_000);
+    const ids = [second, user, first, first];
+    expect(creditReport(ids)).toMatchObject({ users: [], spentToday: 0.7, adminUsage: { spentToday: 0.3 } });
+    requestTopUp(first, 2, "first");
+    requestTopUp(second, 5, "second");
+    const report = creditReport(ids);
+    expect(report.adminUsage).toMatchObject({ claimed: 7, spentToday: 0.3, spentMonth: 0.3 });
+    expect(report.adminUsage?.features.find(f => f.feature === "podcast")?.spentToday).toBe(0.3);
+    expect(report.users.map(u => [u.id, u.balance, u.spentToday])).toEqual([[second, 25, 0.2], [first, 22, 0.1]]);
+  });
+
   it("only redeems prior pending requests on explicit admin claims without changing learner allowances", () => {
+    const user = "a".repeat(32);
     requestTopUp(user, 6, "approved");
     reviewTopUp(user, "approved", "approve", "operator");
     requestTopUp(user, 3, "before");

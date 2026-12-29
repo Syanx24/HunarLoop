@@ -37,7 +37,7 @@ async function dashboard(request: NextRequest) {
         if (command.enabled && command.dailyLimit <= 0) return error(422);
         await configureCredits(command.enabled, command.dailyLimit);
       } else if (command.action === "block" || command.action === "unblock") {
-        if (command.id === userId) return error(403);
+        if (isCreditAdmin(command.id)) return error(403);
         if (!(await setAccountBlocked(command.id, command.action === "block"))) return error(404);
       } else {
         const target = (await registeredAccounts()).find(account => account.id === command.id);
@@ -47,7 +47,7 @@ async function dashboard(request: NextRequest) {
         else if ("requestId" in command) await reviewTopUp(command.id, command.requestId, command.action, userId);
       }
     }
-    const accounts = (await registeredAccounts()).map(account => ({ ...account, admin: account.id === userId }));
+    const accounts = (await registeredAccounts()).map(account => ({ ...account, admin: isCreditAdmin(account.id) }));
     const report: AdminReport = { ...(await creditReport(accounts.map(account => account.id))), accounts };
     return Response.json({ report, configured: configured() }, { headers });
   } catch (e) {

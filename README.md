@@ -129,7 +129,7 @@ The Next.js server on Vercel always uses Supabase Auth and Postgres. Missing con
 | `CLOUDINARY_CLOUD_NAME`, `CLOUDINARY_API_KEY`, `CLOUDINARY_API_SECRET` | Authenticated storage for shared lesson audio when using Cloudinary. |
 | `HUNARLOOP_MEDIA_BACKEND` | Use `postgres` for the private 128 MiB demo cache of lesson clips, reusable opening prompts and MP3s. Leave unset to write to Cloudinary with an upload-capable key. Existing assets remain readable by storage location. |
 | `SARVAM_API_KEY` | Optional for metered services. Keep the admin switch paused during setup. |
-| `HUNARLOOP_ADMIN_ID` | After signing in, use the Account ID from the new profile. Redeploy to apply it. |
+| `HUNARLOOP_ADMIN_ID` | Copy the 32-character Account ID from **My profile** for each trusted admin. Use one ID or separate multiple IDs with commas or line breaks in this same server-only variable. Keep existing IDs when adding someone. Save and redeploy Production after each change. |
 | `HUNARLOOP_PODCAST_CACHE_READY` | Set to 1 for a fresh on-demand cache. If importing recordings, keep this unset or 0 until import verification succeeds. |
 
 Postgres holds profile and learning data, support tickets, rate limits, credits and budget reservations. Short-lived voice session and evaluation state is encrypted on the server. Personal microphone audio is excluded from the shared media cache. Keep the state key, database backups and the service credentials private. Use a different database for staging. Check signup, sign-in, profile edits, support, access controls, cached playback and budget limits after connecting the production settings.

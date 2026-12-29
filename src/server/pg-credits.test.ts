@@ -54,6 +54,26 @@ describe("Postgres LoopCredits", { timeout: 30_000 }, () => {
     expect((await creditReport([learner, learner])).available).toBe(50);
   });
 
+  it("combines admin spending and claims once per account without mixing wallets or learner costs", async () => {
+    vi.stubEnv("HUNARLOOP_ADMIN_ID", `${admin}, ${other},${admin}`);
+    try {
+      await configureCredits(true, 1);
+      await reserveSpend({ ...podcast, userId: admin }, 100_000);
+      await reserveSpend({ ...podcast, userId: other }, 200_000);
+      await reserveSpend(podcast, 400_000);
+      const ids = [other, learner, admin, admin];
+      expect(await creditReport(ids)).toMatchObject({ users: [], spentToday: 0.7, adminUsage: { spentToday: 0.3 } });
+      await requestTopUp(admin, 2, randomUUID());
+      await requestTopUp(other, 5, randomUUID());
+      const report = await creditReport(ids);
+      expect(report.adminUsage).toMatchObject({ claimed: 7, spentToday: 0.3, spentMonth: 0.3 });
+      expect(report.adminUsage?.features.find(f => f.feature === "podcast")?.spentToday).toBe(0.3);
+      expect(report.users.map(u => [u.id, u.balance, u.spentToday])).toEqual([[other, 25, 0.2], [admin, 22, 0.1]]);
+    } finally {
+      vi.stubEnv("HUNARLOOP_ADMIN_ID", admin);
+    }
+  });
+
   it("enforces account-scoped top-up idempotency, review authority, expiry and lifetime allowance", async () => {
     const request = randomUUID();
     const first = await requestTopUp(learner, 6, request);

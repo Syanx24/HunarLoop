@@ -521,7 +521,8 @@ export function recordSavings(amountMicros: number): void {
 
 export function creditReport(ids: string[]): CreditReport {
   const features: CreditFeature[] = ["voice", "evaluation", "podcast", "interview"];
-  const adminId = ids.find(isCreditAdmin);
+  const uniqueIds = [...new Set(ids)];
+  const adminIds = uniqueIds.filter(isCreditAdmin);
   // A first visit to /admin must not create a database or activate accounts.
   if (!statSync(join(dataDirectory(), "credits.sqlite"), { throwIfNoEntry: false })) {
     const empty = features.map(feature => ({ feature, spentToday: 0, spentMonth: 0 }));
@@ -529,7 +530,7 @@ export function creditReport(ids: string[]): CreditReport {
       day: indiaDay(Date.now()), enabled: false, dailyLimit: 0, available: 0, consumed: 0,
       spentToday: 0, spentMonth: 0, savingsToday: 0, savingsMonth: 0, cacheHits: 0,
       users: [], requests: [], features: empty,
-      adminUsage: adminId ? { spentToday: 0, spentMonth: 0, claimed: 0, features: empty } : undefined,
+      adminUsage: adminIds.length ? { spentToday: 0, spentMonth: 0, claimed: 0, features: empty } : undefined,
     };
   }
   return transaction(tx => {
@@ -548,7 +549,7 @@ export function creditReport(ids: string[]): CreditReport {
     });
     const legacy = !db.prepare("SELECT 1 FROM sqlite_schema WHERE type='table' AND name='topups'").get();
     const active = db.prepare("SELECT 1 FROM ledger WHERE account=? AND kind='signup'");
-    const users = [...new Set(ids)].filter(id => active.get(id)).map(id => ({
+    const users = uniqueIds.filter(id => active.get(id)).map(id => ({
       id, ...snapshot(tx, id, enabled && left > 0, legacy),
       ...amounts(perAccount.get(day, month, day, id)!),
     }));
@@ -560,16 +561,17 @@ export function creditReport(ids: string[]): CreditReport {
     // Podcasts can incur API costs even before the account opens a wallet.
     // Count the same spend rows as the global totals, including reservations.
     let adminUsage: CreditReport["adminUsage"];
-    if (adminId) {
-      const byFeature = db.prepare(perFeature.sourceSQL + " AND account=?");
+    if (adminIds.length) {
+      const inAdmins = " AND account IN (" + adminIds.map(() => "?").join(",") + ")";
+      const byFeature = db.prepare(perFeature.sourceSQL + inAdmins);
       const claims = db.prepare(
-        "SELECT coalesce(sum(mock),0) amount FROM ledger WHERE account=? AND kind='admin'",
-      ).get(adminId);
+        "SELECT coalesce(sum(mock),0) amount FROM ledger WHERE kind='admin'" + inAdmins,
+      ).get(...adminIds);
       adminUsage = {
-        ...amounts(perAccount.get(day, month, day, adminId)!),
+        ...amounts(db.prepare(totals.sourceSQL + inAdmins).get(day, month, day, ...adminIds)!),
         claimed: Number(claims?.amount),
         features: features.map(feature => ({
-          feature, ...amounts(byFeature.get(day, month, day, feature, adminId)!),
+          feature, ...amounts(byFeature.get(day, month, day, feature, ...adminIds)!),
         })),
       };
     }

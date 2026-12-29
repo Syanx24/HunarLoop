@@ -207,6 +207,32 @@ describe("LoopCredits HTTP access", { timeout: 30_000 }, () => {
     });
   });
 
+  it("recognises both admins, protects them from peer blocks and revokes removed IDs", async () => {
+    const owner = await register("owner");
+    const peer = await register("peer");
+    const learner = await register("learner");
+    vi.stubEnv("HUNARLOOP_ADMIN_ID", ` ${owner.id}, ${peer.id} `);
+    for (const [viewer, other] of [[owner, peer], [peer, owner]]) {
+      expect(currentProfile(viewer.token)?.admin).toBe(true);
+      const response = await call(true, viewer.token);
+      expect(response.status).toBe(200);
+      const { report } = await response.json();
+      expect(report.accounts).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: owner.id, admin: true }),
+        expect.objectContaining({ id: peer.id, admin: true }),
+        expect.objectContaining({ id: learner.id, admin: false }),
+      ]));
+      expect((await call(true, viewer.token, { action: "block", id: other.id })).status).toBe(403);
+    }
+    expect((await call(true, learner.token)).status).toBe(403);
+    vi.stubEnv("HUNARLOOP_ADMIN_ID", `${owner.id}\r\n${peer.id}`);
+    expect(currentProfile(peer.token)?.admin).toBe(true);
+    vi.stubEnv("HUNARLOOP_ADMIN_ID", `${owner.id},,${peer.id}0,learner@example.test`);
+    expect((await call(true, peer.token)).status).toBe(403);
+    expect(currentProfile(peer.token)?.admin).toBeUndefined();
+    expect((await call(true, owner.token)).status).toBe(200);
+  });
+
   it("lists every registration privately and blocks sign-in across sessions without deleting progress", async () => {
     const owner = await register("operator");
     const learner = await register("student");
