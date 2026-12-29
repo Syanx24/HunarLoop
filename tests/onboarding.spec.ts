@@ -50,12 +50,8 @@ for (const width of [360, 768, 1366]) {
     await expect(page.getByText(/20 free LoopCredits/)).toBeVisible();
     const footer = page.getByRole("contentinfo");
     await expect(footer.getByText("Made with ❤️ for Sarvam Year-End Hackathon.")).toBeVisible();
-    const status = footer.getByText("In building mode");
-    await expect(status).toBeVisible();
-    const dotAnimation = () => status.evaluate(el => getComputedStyle(el, "::before").animationName);
-    await expect.poll(dotAnimation).toBe("build-blink");
-    await page.emulateMedia({ reducedMotion: "reduce" });
-    await expect.poll(dotAnimation).toBe("none");
+    await expect(footer.getByText("In building mode")).toHaveCount(0);
+    await expect(footer.getByRole("button", { name: "Contact us" })).toBeVisible();
   });
 }
 

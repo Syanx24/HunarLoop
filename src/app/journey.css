@@ -353,13 +353,10 @@
 .journey footer > a:last-child {
   justify-self: end;
 }
-.footer-note,
-.build-status {
+.footer-note {
   display: flex;
   align-items: center;
   justify-content: center;
-}
-.footer-note {
   flex-wrap: wrap;
   gap: 12px 16px;
   color: var(--muted);
@@ -370,31 +367,6 @@
 .footer-note strong {
   font-weight: 650;
   text-wrap: balance;
-}
-.build-status {
-  gap: 9px;
-  padding: 6px 13px;
-  background: var(--tint);
-  border-radius: 100px;
-  color: var(--pine);
-  font-size: 14px;
-  font-weight: 600;
-}
-.build-status::before {
-  content: "";
-  width: 9px;
-  height: 9px;
-  border-radius: 50%;
-  background: #21854b;
-  box-shadow: 0 0 0 4px rgb(33 133 75 / 12%);
-}
-@media (prefers-reduced-motion: no-preference) {
-  .build-status::before {
-    animation: build-blink 1.8s ease-in-out infinite;
-  }
-  @keyframes build-blink {
-    50% { opacity: 0.3; }
-  }
 }
 @media (max-width: 1000px) {
   .journey footer {

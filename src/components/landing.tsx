@@ -321,7 +321,6 @@ export function Landing() {
         <Brand />
         <div className="footer-note">
           <strong>{beforeHeart}<span className={motion.heart}>❤️</span>{afterHeart}</strong>
-          <span className="build-status">{t.buildStatus}</span>
           <SupportButton variant="contact" />
         </div>
         <Link href={start}>
