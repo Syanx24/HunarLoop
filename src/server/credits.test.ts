@@ -248,6 +248,51 @@ describe("LoopCredits", { timeout: 20_000 }, () => {
     expect(wallet(user).history.filter(e => e.kind === "voice").map(e => e.question)).toEqual([1, 3, 2, 1]);
   });
 
+  it("separates dictation and translation from debit-backed costs under the same budget", () => {
+    const id = "a".repeat(32);
+    vi.stubEnv("HUNARLOOP_ADMIN_ID", id);
+    const dictate = { userId: id, feature: "dictate" } as const;
+    const translation = { userId: id, feature: "translation" } as const;
+    expect(() => reserveSpend(dictate, 1)).toThrow(expect.objectContaining({ code: "disabled" }));
+    configureCredits(true, 1);
+    for (const service of [dictate, translation]) {
+      expect(() => reserveSpend({ ...service, requestId: "client" }, 1)).toThrow(expect.objectContaining({ code: "invalid" }));
+    }
+    settleSpend(reserveSpend(dictate, 300_000), 100_000);
+    reserveSpend(translation, 200_000);
+    reserveSpend({ ...translation, userId: user }, 300_000);
+    expect(() => reserveSpend(dictate, 400_001)).toThrow(expect.objectContaining({ code: "budget" }));
+    expect(creditReport([id, user])).toMatchObject({ users: [], available: 0, consumed: 0 });
+    // Older debit keys may contain colons and remain ordinary calls.
+    for (const feature of ["voice", "evaluation"] as const) {
+      const requestId = feature === "voice" ? "dictate:legacy" : "translation:legacy";
+      beginDebit(id, requestId, feature);
+      reserveSpend({ userId: id, requestId, feature }, 50_000);
+      reverseDebit(id, requestId);
+    }
+    const report = creditReport([id, user]);
+    expect(report).toMatchObject({ spentToday: 0.7, spentMonth: 0.7, adminUsage: { spentToday: 0.4 } });
+    expect(report.features.map(row => row.spentToday)).toEqual([0.05, 0.05, 0, 0, 0.1, 0.5]);
+    expect(report.adminUsage?.features.map(row => row.spentMonth)).toEqual([0.05, 0.05, 0, 0, 0.1, 0.2]);
+  });
+
+  it.each([["dictate", 6], ["translation", 30]] as const)(
+    "counts simultaneous and settled %s reservations per account until midnight in India", async (feature, limit) => {
+      const context = { userId: user, feature };
+      configureCredits(true, 1);
+      settleSpend(reserveSpend(context, 1));
+      const results = await Promise.allSettled(Array.from({ length: limit }, async () => reserveSpend(context, 1)));
+      expect(results.filter(r => r.status === "fulfilled")).toHaveLength(limit - 1);
+      expect(results.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 429, code: "attempts" } });
+      reserveSpend({ ...context, userId: "another" }, 1);
+      reserveSpend({ ...context, feature: feature === "dictate" ? "translation" : "dictate" }, 1);
+      expect(creditReport([user])).toMatchObject({ users: [], spentToday: (limit + 2) / 1_000_000 });
+      now += 1000;
+      reserveSpend(context, 1);
+      expect(creditReport([user]).spentToday).toBe(0.000001);
+    },
+  );
+
   it("holds the global cap across users, preserves provider costs on refunds and supports an emergency stop", () => {
     expect(spendEnabled()).toBe(false);
     requestTopUp(user, 10, "extra");
@@ -276,7 +321,7 @@ describe("LoopCredits", { timeout: 20_000 }, () => {
     const report = creditReport([user, "second"]);
     expect(report.spentToday).toBe(0.25);
     expect(report.users.map(row => row.spentMonth)).toEqual([0.12, 0.13]);
-    expect(report.features.map(row => row.spentToday)).toEqual([0.12, 0, 0.13, 0]);
+    expect(report.features.map(row => row.spentToday)).toEqual([0.12, 0, 0.13, 0, 0, 0]);
     now += 1000;
     expect(spendEnabled()).toBe(true);
     expect(creditReport([])).toMatchObject({ day: "2026-06-30", spentToday: 0, spentMonth: 0.25 });

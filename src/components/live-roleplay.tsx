@@ -14,10 +14,12 @@ import { minimumCredits } from "@/lib/credits";
 import { answerLength, callSeconds, practicePartner, type CallPath, type RoleState } from "@/lib/roleplay";
 import { callText } from "@/lib/roleplay-copy";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
+import { translate, type Phrase } from "@/lib/interface-copy";
 import { HostCharacter } from "./host-character";
-import { useLocale } from "./locale";
+import { DisplayLocale, useLocale } from "./locale";
 import { SupportButton } from "./support";
 import { useRoleplay } from "./use-roleplay";
+import { useFeedbackTranslation } from "./feedback-text";
 import { usePaidStart } from "./use-credits";
 import { voiceCreditsCopy } from "@/lib/voice-credits-copy";
 import s from "./live-roleplay.module.css";
@@ -29,6 +31,7 @@ type Props = (
   previousScore?: number;
   direct?: boolean;
   onCallActiveChange?: (active: boolean) => void;
+  onReportLocaleChange?: (language?: SpokenLanguage) => void;
   step?: number;
   onPass?: (score: number) => void;
   onMistake?: (score?: number) => void;
@@ -38,7 +41,7 @@ type Props = (
 const pass = 60;
 const bars = [8, 14, 9, 24, 35, 17, 22, 12, 28, 40, 17, 24, 35, 42, 15, 23, 10, 28, 12, 8];
 
-function Transcript({ call, lang }: { call: RoleState; lang: string }) {
+function Transcript({ call, lang, questions }: { call: RoleState; lang: string; questions?: string[] }) {
   const { locale } = useLocale();
   const labels = callText[locale];
   const history = call.turns.filter((item) => item.answer);
@@ -46,13 +49,13 @@ function Transcript({ call, lang }: { call: RoleState; lang: string }) {
   return (
     <details className={s.history}>
       <summary>{labels.transcript} · {history.length}</summary>
-      <ol lang={lang}>
+      <ol>
         {history.map(({ prompt, answer }, i) => (
           <li key={i}>
-            <strong>{call.partner}</strong>
-            <p>{prompt}</p>
+            <strong>{questions ? voiceCreditsCopy[locale].question + " " + (i + 1) : call.partner}</strong>
+            <p lang={questions ? htmlLanguage(locale) : lang}>{questions?.[i] ?? prompt}</p>
             <strong>{labels.you}</strong>
-            <p>{answer}</p>
+            <p lang={lang}>{answer}</p>
           </li>
         ))}
       </ol>
@@ -61,31 +64,37 @@ function Transcript({ call, lang }: { call: RoleState; lang: string }) {
 }
 
 function Readiness({
-  call, report, previous, retry, complete, lang,
+  call, report, previous, retry, complete, source, feedback,
 }: {
   call: RoleState;
   report: NonNullable<RoleState["report"]>;
   previous?: number;
   retry: () => void;
   complete?: () => void;
-  lang: string;
+  source: SpokenLanguage;
+  feedback: ReturnType<typeof useFeedbackTranslation>;
 }) {
+  const lang = htmlLanguage(source);
   const { locale, t } = useLocale();
   const c = callText[locale];
-  const { score, criteria, improved, next } = report;
+  const { score, criteria } = report;
+  const { translation, controls } = feedback;
+  const { improved, next } = translation?.gap ?? report;
+  const wordingLang = translation ? htmlLanguage(locale) : lang;
   const liveTurns = report.liveTurns ?? (call.live ? call.turns.length : 0);
   const mode = liveTurns === call.turns.length ? t("Live practice") : liveTurns === 0
     ? c.offline : t("Live practice") + " " + liveTurns + "/" + call.turns.length + " · " + c.offline + " " + (call.turns.length - liveTurns) + "/" + call.turns.length;
   const delta = previous === undefined ? undefined : score - previous;
   const passed = score >= pass;
   return (
-    <main className={s.report} data-role-report>
+    <main className={s.report} data-role-report lang={htmlLanguage(locale)}>
       <section className={s.summary} data-pass={passed} aria-live="polite">
         <div>
           <p>{mode} · {c.target} {pass}</p>
           <h1>{c.report}</h1>
           {liveTurns > 0 && <p data-call-cost>{voiceCreditsCopy[locale].used} · {liveTurns}</p>}
-          {report.coaching && <p data-coaching lang={lang}>{report.coaching}</p>}
+          {report.coaching && <p data-coaching lang={wordingLang}>{translation?.text ?? report.coaching}</p>}
+          {controls}
           <p>{c.note}</p>
           {delta !== undefined && (
             <strong>{c.previous} {previous} ({delta > 0 ? "+" : ""}{delta})</strong>
@@ -96,21 +105,25 @@ function Readiness({
         </div>
       </section>
       <ul className={s.criteria}>
-        {criteria.map(({ label, max, points, evidence, advice }, i) => (
-          <li key={i} data-strong={points === max}>
-            <div><strong lang={lang}>{label}</strong><b>{points} / {max}</b></div>
-            <progress aria-label={label} max={max} value={points} />
-            <small>{points === max ? c.strength : c.gap}</small>
-            {evidence && <blockquote lang={lang}>{evidence}</blockquote>}
-            {points < max && <p lang={lang}>{advice}</p>}
-          </li>
-        ))}
+        {criteria.map((row, i) => {
+          const { max, points, evidence } = row;
+          const { label, advice } = translation?.gap?.criteria[i] ?? row;
+          return (
+            <li key={i} data-strong={points === max}>
+              <div><strong lang={wordingLang}>{label}</strong><b>{points} / {max}</b></div>
+              <progress aria-label={label} max={max} value={points} />
+              <small>{points === max ? c.strength : c.gap}</small>
+              {evidence && <blockquote lang={lang}>{evidence}</blockquote>}
+              {points < max && <p lang={wordingLang}>{advice}</p>}
+            </li>
+          );
+        })}
       </ul>
       <section className={s.next}>
-        {improved && <div><h2>{c.phrasing}</h2><p lang={lang}>{improved}</p></div>}
-        <div><h2>{c.next}</h2><p lang={lang}>{next}</p></div>
+        {improved && <div><h2>{c.phrasing}</h2><p lang={wordingLang}>{improved}</p></div>}
+        <div><h2>{c.next}</h2><p lang={wordingLang}>{next}</p></div>
       </section>
-      <Transcript call={call} lang={lang} />
+      <Transcript call={call} lang={lang} questions={translation?.questions} />
       <div className={s.actions}>
         <button className={passed && complete ? s.link : "pill"} onClick={retry}>
           <RotateCcw size={17} aria-hidden /> {t("Try again")}
@@ -125,27 +138,21 @@ function Readiness({
 
 export function LiveRoleplay({
   profile, lesson, step, interview, previousScore, onComplete, onPass, onMistake, onSkip, direct = false, onCallActiveChange,
+  onReportLocaleChange,
 }: Props) {
-  const { t, locale } = useLocale();
-  const c = callText[locale];
-  const labels = voiceCreditsCopy[locale];
+  const { locale: practiceLocale } = useLocale();
   const feature = interview ? "interview" : "voice";
   const questions = minimumCredits[feature];
   const limit = callSeconds[feature];
   const earned = interview && interviewEarned(profile);
-  const gate = usePaidStart(feature, locale, earned);
+  const gate = usePaidStart(feature, practiceLocale, earned);
   const { wallet, canStart, low } = gate;
   const path: CallPath = interview
-    ? { skill: profile.skill, interview: profile.language, language: locale }
+    ? { skill: profile.skill, interview: profile.language, language: practiceLocale }
     : {
         skill: profile.skill === "sales" ? "sales" : "communication",
         language: profile.language as SpokenLanguage, lesson,
       };
-  const copy = interviewLabels[locale];
-  const course = skillById(profile.skill, locale)!;
-  const title = interview ? copy.title : c[profile.skill === "sales" ? "sales" : "communication"];
-  const track = course.name + (profile.skill === "dsa" || profile.skill === "aiml"
-    ? " · " + localizedLanguageName(profile.language, locale) : "");
   const lang = htmlLanguage(path.language);
   const [previous, setPrevious] = useState(previousScore);
   const {
@@ -159,20 +166,36 @@ export function LiveRoleplay({
     else onMistake?.(score);
   }, direct, gate.explain, earned);
   const report = call?.report;
-  // Keep a conversation, its recording and its feedback in one language.
+  // The selected report language must never change the call path or a retry.
+  const feedback = useFeedbackTranslation(path.language, report?.feedbackTicket, interview ? "interview" : "readiness");
+  const { locale, translation, controls } = feedback;
+  const t = (phrase: Phrase) => translate(locale, phrase);
+  const c = callText[locale];
+  const labels = voiceCreditsCopy[locale];
+  const copy = interviewLabels[locale];
+  const course = skillById(profile.skill, locale)!;
+  const title = interview ? copy.title : c[profile.skill === "sales" ? "sales" : "communication"];
+  const track = course.name + (profile.skill === "dsa" || profile.skill === "aiml"
+    ? " · " + localizedLanguageName(profile.language, locale) : "");
   const inCall = stage === "opening" || (!!call && !report);
+  useEffect(() => {
+    if (!translation || !onReportLocaleChange) return;
+    onReportLocaleChange(locale);
+    return () => onReportLocaleChange();
+  }, [locale, translation, onReportLocaleChange]);
   useEffect(() => {
     onCallActiveChange?.(inCall);
   }, [inCall, onCallActiveChange]);
   if (call && report && interview) {
     const prior = report.previousScore ?? previous;
     return (
-      <main className={s.report} data-interview-report>
+      <main className={s.report} data-interview-report lang={htmlLanguage(locale)}>
         <section className={s.summary} data-pass={report.score >= pass} aria-live="polite">
           <div>
             <p data-call-cost>{track} · {labels.used} · {call.earnedInterview ? 0 : report.liveTurns}</p>
             <h1>{copy.title}</h1>
-            <p data-coaching>{report.coaching}</p>
+            {report.coaching && <p data-coaching>{translation?.text ?? report.coaching}</p>}
+            {controls}
             {prior !== undefined && <strong>{c.previous} {prior} ({report.score > prior ? "+" : ""}{report.score - prior})</strong>}
           </div>
           <div className={s.score}><strong>{report.score}</strong> / 100</div>
@@ -183,12 +206,14 @@ export function LiveRoleplay({
               <small>{labels.question} {i + 1} · {course.milestones[Math.floor(i / 2)]}</small>
               <div><strong>{course.lessons[i][0]}</strong><b>{points} / 100</b></div>
               <progress aria-label={course.lessons[i][0]} max={100} value={points} />
-              <blockquote>{evidence}</blockquote>
+              <blockquote lang={lang}>{evidence}</blockquote>
             </li>
           ))}
         </ul>
         <p className={s.note}>{copy.scoring} {c.note}</p>
-        <Transcript call={call} lang={lang} />
+        <DisplayLocale locale={locale}>
+          <Transcript call={call} lang={lang} questions={translation?.questions} />
+        </DisplayLocale>
         <div className={s.actions}>
           <button className={s.link} onClick={onComplete}>{t("Back to my path")}</button>
           <button className="pill" data-interview-retry onClick={() => {
@@ -203,17 +228,21 @@ export function LiveRoleplay({
     );
   }
   if (call && report) {
-    return <Readiness
-      call={call} report={report} lang={lang} previous={previous}
-      complete={onComplete}
-      retry={() => {
-        window.scrollTo(0, 0);
-        setPrevious(report.score);
-        // A retry of a paid conversation always returns to the cost screen.
-        if (report.liveTurns || call.live) end();
-        else void advance();
-      }}
-    />;
+    return (
+      <DisplayLocale locale={locale}>
+        <Readiness
+          feedback={feedback} call={call} report={report} source={path.language} previous={previous}
+          complete={onComplete}
+          retry={() => {
+            window.scrollTo(0, 0);
+            setPrevious(report.score);
+            // A retry of a paid conversation always returns to the cost screen.
+            if (report.liveTurns || call.live) end();
+            else void advance();
+          }}
+        />
+      </DisplayLocale>
+    );
   }
   const partner = call?.partner ?? (interview ? "Sayan" : practicePartner(lesson));
   const turn = call?.turns.length ?? 0;

@@ -7,6 +7,7 @@ import { beginDebit, requireDebit, finishDebit, reverseDebit, CreditError } from
 import { cloudEnabled } from "@/server/postgres";
 import { cancelEvaluation, runEvaluation, type EvaluationPayload as Payload, type EvaluationStep as Step } from "@/server/pg-evaluation";
 import { withSpend } from "@/server/meter";
+import { feedbackTicket } from "@/server/feedback-ticket";
 import { spokenLanguages } from "@/lib/profile";
 import { fixedPromptAudio } from "@/server/podcast";
 import { customerVoice } from "@/server/voices";
@@ -164,9 +165,18 @@ export async function POST(req: NextRequest) {
       }
       if (input.kind === "answer") {
         step = "answer";
-        perform = async () => ({
-          status: 200, data: { ...await assess(input.text, lang), speechId: randomUUID() },
-        });
+        perform = async () => {
+          const result = await assess(input.text, lang);
+          return {
+            status: 200,
+            data: {
+              ...result, speechId: randomUUID(),
+              feedbackTicket: feedbackTicket(userId, lang, result.feedback, {
+                kind: "refund", verdict: result.verdict, reply: result.reply,
+              }),
+            },
+          };
+        };
       } else if (input.speechId === "prompt") {
         step = "prompt";
         const turn = {

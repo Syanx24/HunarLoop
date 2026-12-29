@@ -5,7 +5,7 @@ import { answerLength, callSeconds, type CallPath, type InterviewPath, type Role
 import { interviewCase, type Interview } from "./interview-cases";
 import { interviewMark, interviewReport } from "./interview-grading";
 import { roleScene, type Scene } from "./roleplay-scenes";
-import { examples, gapReport, localMark, modelMark, nextPrompt, type Mark } from "./roleplay-grading";
+import { examples, gapReferences, gapReport, localMark, modelMark, nextPrompt, type Mark } from "./roleplay-grading";
 import { configured, request, voicePodcastTurn, type PodcastTurn } from "./sarvam";
 import { fixedPromptAudio, voices } from "./podcast";
 import { validateTurn } from "./podcast-audio";
@@ -16,6 +16,7 @@ import { voiceTransaction } from "./pg-credits";
 import { seal, unseal } from "./private-state";
 import { cloudEnabled, transaction, type Db } from "./postgres";
 import { withSpend } from "./meter";
+import { feedbackTicket } from "./feedback-ticket";
 
 export class RoleError extends Error {
   constructor(public status: number, message: string) {
@@ -343,6 +344,17 @@ async function advance(s: Session, answer: string, sample: boolean) {
   }
   const report = !done ? undefined : s.interview
     ? interviewReport(s.scene, updated) : gapReport(s.scene, updated);
+  if (report && live && s.charge) {
+    report.feedbackTicket = feedbackTicket(s.charge.userId, s.path.language, report.coaching || report.next,
+      s.interview ? {
+        kind: "interview", skill: s.path.skill, track: s.path.interview, alternate: s.scene.alternate,
+      } : {
+        kind: "readiness", skill: s.path.skill, lesson: s.path.lesson,
+        reversed: updated[0].stage === 1,
+        retries: [!updated[0].passed[5], !updated[1].passed[5]],
+        hasCoaching: !!report.coaching, ...gapReferences(updated, report.criteria),
+      });
+  }
   const accurate = s.interview ? mark.passed[0] && mark.passed[1] : mark.passed[5];
   const result: RoleState = {
     ...state, turns, live, report,

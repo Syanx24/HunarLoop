@@ -42,21 +42,39 @@ export function useLocale() {
   return context;
 }
 
+// A translated report only changes its own labels, leaving the current
+// practice session, app preference and document language untouched.
+export function DisplayLocale({ locale, supportLocale, children }: {
+  locale: SpokenLanguage;
+  supportLocale?: SpokenLanguage;
+  children: ReactNode;
+}) {
+  const parent = useLocale();
+  return (
+    <DisplayContext.Provider value={{
+      locale, supportLocale: supportLocale ?? parent.supportLocale,
+      setLocale: parent.setLocale, t: (phrase) => translate(locale, phrase),
+    }}>
+      {children}
+    </DisplayContext.Provider>
+  );
+}
+
 // Keep the language of a practice session separate from the app preference.
 export function PathLocale({ locale, supportLocale = locale, children }: {
   locale: SpokenLanguage;
   supportLocale?: SpokenLanguage;
   children: ReactNode;
 }) {
-  const { locale: appLocale, setLocale } = useLocale();
+  const { locale: appLocale } = useLocale();
   useLayoutEffect(() => {
     document.documentElement.lang = htmlLanguage(locale);
     return () => { document.documentElement.lang = htmlLanguage(appLocale); };
   }, [locale, appLocale]);
   return (
-    <DisplayContext.Provider value={{ locale, supportLocale, setLocale, t: (phrase) => translate(locale, phrase) }}>
+    <DisplayLocale locale={locale} supportLocale={supportLocale}>
       {children}
-    </DisplayContext.Provider>
+    </DisplayLocale>
   );
 }
 

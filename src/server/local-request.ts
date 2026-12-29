@@ -12,6 +12,7 @@ export const headers = {
 
 const limits = {
   account: 120, auth: 8, support: 60, contact: 12, credits: 90, podcast: 24, voice: 90, evaluation: 45,
+  dictate: 6, translation: 12,
 };
 type Group = keyof typeof limits;
 
@@ -53,7 +54,7 @@ export function guard(request: NextRequest, group: Group) {
 }
 
 // Independently bound bytes received even if a proxy misreports Content-Length.
-async function boundedBody(request: NextRequest, max: number) {
+export async function boundedBody(request: NextRequest, max: number) {
   const length = request.headers.get("content-length") ?? "";
   const size = Number(length);
   if (!/^[1-9]\d{0,7}$/.test(length) || size > max || !request.body ||

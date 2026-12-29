@@ -6,7 +6,7 @@ import { ArrowLeft, CircleStop, Coins, RefreshCw, ShieldCheck } from "lucide-rea
 import { SupportInbox } from "@/components/support-inbox";
 import { Ledger } from "@/components/credit-wallet";
 import { refreshCredits } from "@/components/use-credits";
-import type { AdminAccount, AdminReport } from "@/lib/credits";
+import type { AdminAccount, AdminReport, CreditFeature } from "@/lib/credits";
 import s from "./admin.module.css";
 
 const uri = "/api/account/credits/admin";
@@ -14,7 +14,10 @@ const money = new Intl.NumberFormat("en-IN", {style:"currency", currency:"INR", 
 const time = new Intl.DateTimeFormat("en-IN", {
   day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Asia/Kolkata",
 });
-const names = {voice:"Live calls", evaluation:"Custom feedback", podcast:"Podcasts", interview:"Grand interviews"};
+const names: Record<CreditFeature, string> = {
+  voice: "Live calls", evaluation: "Custom feedback", podcast: "Podcasts",
+  interview: "Grand interviews", dictate: "Dictation", translation: "Translation",
+};
 
 function Identity({ account }: { account: AdminAccount }) {
   return <span className={s.identity}>

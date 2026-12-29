@@ -1,10 +1,17 @@
 import "server-only";
 import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { cloudEnabled } from "./postgres";
 
 const testKey = process.env.NODE_ENV === "test" ? randomBytes(32) : null;
 function key() {
   if (testKey) return testKey;
   const raw = process.env.HUNARLOOP_STATE_KEY;
+  // Local, single-process SQLite can issue short-lived feedback tickets
+  // without a cloud secret. Separate Next route bundles share the same key.
+  if (!raw && !cloudEnabled()) {
+    const local = globalThis as typeof globalThis & { hunarloopLocalKey?: Buffer };
+    return local.hunarloopLocalKey ??= randomBytes(32);
+  }
   if (!raw || !/^[0-9a-f]{64}$/i.test(raw)) throw new Error("Missing private state key.");
   return Buffer.from(raw, "hex");
 }

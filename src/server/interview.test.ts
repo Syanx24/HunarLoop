@@ -6,6 +6,7 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/account/roleplay/route";
 import { POST as guest } from "@/app/api/practice/roleplay/route";
+import { readFeedback } from "./feedback-ticket";
 import { spokenLanguages, type Profile } from "@/lib/profile";
 import type { InterviewPath, RoleState } from "@/lib/roleplay";
 import { currentProfile } from "./local-accounts";
@@ -175,6 +176,7 @@ it.each<InterviewPath>([
     }
     const score = attempt ? 100 : 94;
     expect(state.report).toMatchObject({ score, coaching: feedback, liveTurns: 6 });
+    expect(readFeedback("learner", state.report!.feedbackTicket!)).toMatchObject({ text: feedback });
     expect(state.report?.previousScore).toBe(attempt ? 94 : undefined);
     expect(state.report?.criteria.map(row => row.evidence)).toEqual(Array.from({ length: 6 }, (_, i) => "Answer number " + i));
     expect(lastInterview("learner", track)).toEqual({ score, attempts: attempt + 1 });

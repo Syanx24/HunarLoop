@@ -57,7 +57,7 @@ function animateSkater(hero: HTMLElement, art: HTMLElement) {
   function glide(now: number) {
     const elapsed = Math.max(0, now - lastTime);
     lastTime = now;
-    progress += (target - progress) * (1 - Math.exp(-elapsed / 95));
+    progress += (target - progress) * (1 - Math.exp(-elapsed / 80));
     if (Math.abs(target - progress) < .001) progress = target;
     art.style.setProperty("--ride", progress.toFixed(4));
     frame = progress === target ? 0 : requestAnimationFrame(glide);
@@ -74,7 +74,7 @@ function animateSkater(hero: HTMLElement, art: HTMLElement) {
     const bounds = art.getBoundingClientRect();
     // On short phones, wait for the skateboarder to appear below the copy.
     start = Math.max(0, bounds.top + window.scrollY - window.innerHeight + bounds.height * .25);
-    distance = Math.max(1, Math.min(window.innerHeight * .55, (bounds.bottom + window.scrollY - start) * .6));
+    distance = Math.max(1, Math.min(window.innerHeight * .45, (bounds.bottom + window.scrollY - start) * .5));
     scroll();
   }
 

@@ -15,6 +15,8 @@ export function withSpend<T>(context: Context, run: () => T): T {
 // https://docs.sarvam.ai/api/getting-started/pricing
 export const prices = {
   speechPerMinute: 490_000,
+  dictatePerMinute: 500_000,
+  translatePerCharacter: 2_000,
   bulbulPerCharacter: 2_000,
   chatInput: 10,
   chatOutput: 25,
@@ -27,14 +29,20 @@ export function speechCost(text: string) {
 
 type Payload = FormData | Record<string, unknown>;
 function quote(path: string, body: Payload) {
-  if (path === "/speech-to-text" && body instanceof FormData) {
+  if (body instanceof FormData) {
     const file = body.get("file");
-    if (body.get("model") === "saaras:v4" && file instanceof Blob) {
+    const dictate = path === "/v2/dictate";
+    const saaras = path === "/speech-to-text" && body.get("model") === "saaras:v4";
+    if ((dictate || saaras) && file instanceof Blob) {
       // Uploads are validated 16 kHz mono PCM. Extra WAV headers only increase this bound.
       const seconds = Math.max(1, Math.ceil((file.size - 44) / 32_000));
-      return { maximum: Math.ceil(seconds * prices.speechPerMinute / 60) };
+      const rate = dictate ? prices.dictatePerMinute : prices.speechPerMinute;
+      return { maximum: Math.ceil(seconds * rate / 60) };
     }
-  } else if (!(body instanceof FormData)) {
+  } else {
+    if (path === "/translate" && body.model === "mayura:v1" && typeof body.input === "string") {
+      return { maximum: Array.from(body.input).length * prices.translatePerCharacter };
+    }
     if (path === "/text-to-speech" && body.model === "bulbul:v4-flash" && typeof body.text === "string") {
       return { maximum: speechCost(body.text) };
     }
@@ -54,13 +62,29 @@ function quote(path: string, body: Payload) {
 
 export async function reserveRequest(path: string, payload: Payload) {
   const context = accounting.getStore();
-  if (!context) throw new Error("Missing spend authorization.");
+  // Budget-only features must never authorize a learner's paid voice or chat
+  // request, or let those sessions spend on dictation and translation.
+  if (!context ||
+      (context.feature === "dictate") !== (path === "/v2/dictate") ||
+      (context.feature === "translation") !== (path === "/translate"))
+    throw new Error("Missing spend authorization.");
   const cost = quote(path, payload);
   const id = await reserveSpend(context, cost.maximum);
   return async (data: unknown) => {
     // Failed/malformed replies may still have been billed. Keep their full reservation.
     let actual = cost.maximum;
-    if (cost.input && data && typeof data === "object" && "usage" in data) {
+    if (path === "/v2/dictate" && data && typeof data === "object" &&
+        "text" in data && typeof data.text === "string" && "degraded" in data) {
+      // Dictate does not bill a degraded clip. Finished clips include silence.
+      const usage = "usage" in data ? data.usage as Record<string, unknown> | null : null;
+      const seconds = usage?.audio_duration_s;
+      if (typeof data.degraded === "string" && data.degraded.length) {
+        actual = 0;
+      } else if (data.degraded === null && typeof seconds === "number" && seconds > 0 && seconds <= 30) {
+        const billed = Math.ceil(seconds * prices.dictatePerMinute / 60);
+        if (billed <= cost.maximum) actual = billed;
+      }
+    } else if (cost.input && data && typeof data === "object" && "usage" in data) {
       const usage = data.usage as Record<string, unknown> | null;
       const input = usage?.prompt_tokens ?? usage?.input_tokens;
       const output = cost.output ? usage?.completion_tokens ?? usage?.output_tokens : 0;

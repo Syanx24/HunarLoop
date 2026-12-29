@@ -1,7 +1,8 @@
 import { lessonCount } from "./profile";
 
-export type CreditFeature = "voice" | "evaluation" | "podcast" | "interview";
-export type DebitFeature = Exclude<CreditFeature, "podcast">;
+export const creditFeatures = ["voice", "evaluation", "podcast", "interview", "dictate", "translation"] as const;
+export type CreditFeature = typeof creditFeatures[number];
+export type DebitFeature = "voice" | "evaluation" | "interview";
 export const minimumCredits = { voice: 3, evaluation: 1, interview: lessonCount } as const satisfies Record<DebitFeature, number>;
 
 export type CreditEntry = {

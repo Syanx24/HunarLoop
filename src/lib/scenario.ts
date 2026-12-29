@@ -5,6 +5,7 @@ export type Outcome = {
   verdict: "accurate" | "promise" | "unclear";
   reply: string;
   feedback: string;
+  feedbackTicket?: string;
   speechId?: string;
 };
 export const question: Record<Language, string> = {

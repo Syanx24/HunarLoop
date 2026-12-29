@@ -2,23 +2,49 @@
 
 **Sarvam Year-End Hackathon · Track 04 · Learn a New Skill**
 
-**Learn and practice real-world skills in 10+ Indian regional languages.**
+[Open HunarLoop](https://hunarloop-seven.vercel.app/) · [Try a guided call](https://hunarloop-seven.vercel.app/practice/sales) · [How we use Sarvam](#how-we-use-sarvam) · [Run locally](#run-locally)
 
-HunarLoop breaks each skill into short, interactive steps. Listen to an explanation in your own language, predict what a program will do or talk to a simulated customer, then use feedback to try again.
+<p align="center">
+  <a href="https://hunarloop-seven.vercel.app/">
+    <img src="./.github/assets/hunarloop-promo.gif" width="100%" alt="Open HunarLoop to explore interactive lessons, live voice practice and milestone rewards">
+  </a>
+</p>
 
-[Learning paths](#learning-paths) · [Run locally](#run-locally) · [LoopCredits](#loopcredits) · [Administration](#administration) · [Privacy and hosting](#privacy-and-hosting)
+**Practice real-world skills in 10 Indian languages, plus English and Hinglish.**
 
-> Local development uses SQLite by default. For serverless hosting, see [Vercel and Supabase](#vercel-and-supabase).
+Watching a sales tutorial is easy. What do you say when a customer tells you the plan costs too much? HunarLoop lets learners across India practice that moment aloud, see which words helped and try again. The same learning path takes a beginner from a short explanation to a hands-on challenge in coding, machine learning, communication or sales.
+
+[Learning paths](#learning-paths) · [Help and support](#help-and-support) · [LoopCredits](#loopcredits) · [Administration](#administration) · [Hosting](#vercel-and-supabase) · [Checks](#checks)
 
 ## Try the live demo
 
-[Open HunarLoop](https://hunarloop-seven.vercel.app) and choose **Sign up**. Use an email address you control and a unique password. Complete your profile and choose a skill to open your roadmap. During the hackathon, no inbox confirmation or payment is required.
+**Without an account or microphone** — Open [Sales](https://hunarloop-seven.vercel.app/practice/sales) or [English Communication](https://hunarloop-seven.vercel.app/practice/communication). Select **Guided practice** and choose three sample replies to see how the conversation changes. The final report shows the evidence behind each score.
 
-**Choose your language.** Use the header menu or scroll past the skill cards to the India map. Tap a dot to preview one regional language, then tap its bubble to switch the interface. English and Hinglish are always available beside the map. On phones, the main menu also contains About and Log in.
+**For the live voice experience**
 
-**Try a conversation without unlocking lessons.** Open [English Communication](https://hunarloop-seven.vercel.app/practice/communication) or [Sales](https://hunarloop-seven.vercel.app/practice/sales). Choose **Guided practice** for a free sample without a microphone. For a live call, sign in and select **Start call**, allow microphone access and answer three times. Use fictional examples. Compare your feedback after a retry.
+1. [Sign up](https://hunarloop-seven.vercel.app/signup) with an email you control and a unique password. Complete your profile and choose a skill. A new account gets **20 LoopCredits**. The hackathon demo requires no inbox confirmation or payment.
+2. In the same browser, open [Sales](https://hunarloop-seven.vercel.app/practice/sales) and choose a practice language before starting. For an English job interview, open [Communication](https://hunarloop-seven.vercel.app/practice/communication). Both shortcuts work without completing earlier lessons.
+3. Select **Start call**, allow microphone access and answer three times. Pause at the end of each answer. Try asking about the customer's order volume and budget before recommending a plan. Use fictional details.
+4. In the **Readiness Gap Report**, select **Translate feedback** to read the report in another language. Your answers stay in the language you spoke. Use **Show original** to switch back, or retry and compare your scores.
 
-Standalone Sales starts in your app language. Choose any of the 12 options before starting a call. The same language is used for the customer, your replies and feedback. Communication practice stays in English.
+For a shorter challenge, try the [refund callback](https://hunarloop-seven.vercel.app/practice). Can you explain what the bank has actually confirmed? A custom reply costs one LoopCredit. Written samples are free.
+
+Live features depend on the shared daily API budget and provider availability. Guided practice, written lessons and transcripts remain available if the budget runs out.
+
+## How we use Sarvam
+
+| Product | Where to try it | What it does |
+| --- | --- | --- |
+| [Saaras v4](src/server/roleplay.ts) | Speak during a call or interview | Transcribes the learner's reply, including code-mixed Hinglish. |
+| [Sarvam 105B Conversations](src/server/roleplay-grading.ts) | Respond to a follow-up question | Interprets the answer, identifies evidence and writes coaching. HunarLoop applies fixed rubric weights to calculate the score. |
+| [Sarvam Prism](src/server/sarvam.ts) | Submit a custom refund reply | Independently checks whether the learner promised a refund, explained the SMS deadline or left the timing unclear. |
+| [Bulbul v4 Flash](src/server/podcast-turns.ts) | Play a podcast or start a live call | Voices the two podcast hosts and the conversation partner. Shared lesson audio is generated on demand and reused. |
+| [Dictate](src/app/api/account/support/dictate/route.ts) | My profile → Help & Support → Report a problem | Turns a short spoken description into text the learner can edit before sending. |
+| [Mayura v1](src/app/api/account/feedback/translate/route.ts) | Translate feedback after a live call, Grand Interview or custom refund evaluation | Translates coaching or a custom customer reply. Built-in translations supply headings, criteria, practice examples and questions. |
+
+The feedback language can differ from the practice language. Expand the conversation to review the questions alongside the original answers. **Show original** restores the exact dialogue. Scores and quoted evidence stay unchanged. Each translation is reused while the report is open. Access to new translations expires after one hour.
+
+Signed-in users can use Dictate and Mayura without spending LoopCredits. The server allows up to six dictation calls and 30 translation calls per account per day in India. A translation between two non-English options goes through English and uses two calls. Both services count toward the shared daily budget and appear in **Spend by feature**.
 
 ## Learning paths
 
@@ -31,7 +57,7 @@ Each path has **six lessons and 24 activities**. Beginner, Intermediate and Adva
 | Communication skills | English | Give updates, clarify requests, handle a refund call, disagree respectfully and hand over work. |
 | Sales | All 12 spoken language options | Discover needs, respond to price objections, close a sale, follow up and retain customers. |
 
-The [interface](src/lib/languages.ts) supports **English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada, Malayalam, Punjabi and Odia**. Technical paths keep your programming language separate from the podcast language. Sales starts in your selected practice language. Communication stays in English.
+The [interface](src/lib/languages.ts) supports **English, Hinglish, Bengali, Tamil, Telugu, Marathi, Hindi, Gujarati, Kannada, Malayalam, Punjabi and Odia**. Use the header menu or tap a dot on the India map and then its language bubble. Technical paths keep the programming language separate from the podcast language. Communication lessons and calls stay in English.
 
 - **My path** resumes at the current activity. Use the information button beside a skill for its guide. Progress is saved separately for each skill and practice language.
 - **Practice** combines short explanations, quizzes, matching, ordering and hands-on tasks. Coding activities use calculated previews without running arbitrary code.
@@ -54,7 +80,9 @@ On all four paths, you can take the optional **Grand Interview** early with Loop
 
 Open **Help & Support** from My profile or **Contact us** on the landing page. Some lesson, podcast and voice errors also offer a direct way to report the issue.
 
-The text-only support system covers all four paths and all 12 interface languages. Reports include a category, a description of up to 1,500 characters and relevant lesson or error context when available. Keep passwords, keys and personal details out of the description. There are no file or image uploads.
+Support covers all four paths and all 12 interface languages. Reports include a category, a description of up to 1,500 characters and relevant lesson or error context when available. Keep passwords, keys and personal details out of the description. Reports have no attachments.
+
+Signed-in learners can choose a language and tap **Dictate**. Stop the microphone or let the 30-second clip finish to send it to Sarvam for conversion. Cancel during recording to discard it. Review or edit the appended text before submitting. HunarLoop saves only the submitted text. Guests can still type a report.
 
 **My Reports** shows the reporter's own tickets, status and admin replies. Guests can return to Contact us while signed out in the same browser for up to 30 days, provided the support cookie is still present. Replies appear in the app. The **Support inbox** lets admins filter by category or status, reply, and mark a report Open, In progress or Resolved.
 
@@ -78,6 +106,7 @@ XP measures progress. LoopCredits pay for individual evaluations. A new account 
 | Activity | Credits needed to start | Learner charge |
 | --- | ---: | --- |
 | Exercises, guided practice, transcripts and podcast playback | 0 | Free |
+| Support dictation and feedback translation | 0 | Free for signed-in users |
 | Custom refund callback | 1 | 1 per successful evaluation |
 | Three-turn call | 3 | 1 per successfully evaluated answer |
 | Grand Interview before finishing the path | 6 | 1 per successfully evaluated answer |
@@ -95,15 +124,6 @@ XP measures progress. LoopCredits pay for individual evaluations. A new account 
 Admins can test any activity or interview without advancing past unfinished steps. They can claim 1–10 credits at a time without approval and grant a separate one-time judge allowance of 30 credits. Admin activity appears in usage history and shares the same spending limit.
 
 The dashboard tracks credit history, cache savings and estimated daily and monthly provider spend by feature. The server reserves estimated costs before requests. Figures use India time and exclude GST. Compare [metering rates](src/server/meter.ts) with [Sarvam pricing](https://docs.sarvam.ai/api/getting-started/pricing) and use provider billing for actual costs.
-
-### Sarvam products
-
-| Product | Role |
-| --- | --- |
-| Saaras v4 | Transcribes spoken answers, including code-mixed Hinglish. |
-| Sarvam 105B Conversations | Generates contextual dialogue and checks answers against scenario requirements. |
-| Sarvam Prism | Independently checks what the learner promised in the refund callback. |
-| Bulbul v4 Flash | Voices podcast hosts, opening prompts and spoken replies. |
 
 ## Privacy and hosting
 
@@ -146,7 +166,6 @@ node --conditions=react-server --env-file=.env.local scripts/backfill-podcasts.m
 After successful verification, set `HUNARLOOP_PODCAST_CACHE_READY=1` and redeploy. Keep the original backup until playback is confirmed.
 
 ### Self-hosted SQLite only
-
 
 The default npm scripts bind to loopback. Keep development private. The legacy SQLite hosting configuration supports **pre-approved accounts only**. SQLite mode does not include email verification, password recovery or an open public registration service. Keep signup closed on an internet-facing instance. These settings do not provision hosting.
 

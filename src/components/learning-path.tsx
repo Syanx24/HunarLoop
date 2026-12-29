@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, ArrowRight } from "lucide-react";
 import { LoadingScreen } from "./loop-mark";
 import { interviewLabels } from "@/lib/interview-copy";
+import { translate } from "@/lib/interface-copy";
+import { htmlLanguage } from "@/lib/languages";
 import { activityCount, canOpenActivity, interviewEarned, milestoneSize, position, progressStats, spokenLanguages, treasureXP, type Profile, type Skill, type SpokenLanguage } from "@/lib/profile";
 import { account } from "@/lib/account-client";
 import { Brand } from "./brand";
@@ -175,6 +177,7 @@ function LoadedPath({ profile, setProfile, preferred }: {
   const [view, setView] = useState<View>(preferred ? "skill" : "path");
   const [step, setStep] = useState(0);
   const [extraCall, setExtraCall] = useState(false);
+  const [reportLocale, setReportLocale] = useState<SpokenLanguage>();
   const [previousScore, setPreviousScore] = useState<number>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -280,6 +283,7 @@ function LoadedPath({ profile, setProfile, preferred }: {
   };
   const inLesson = view === "activity";
   const isCall = extraCall || isVoice(profile, step);
+  const display = (inLesson && isCall) || view === "interview" ? reportLocale ?? locale : locale;
   const course = skillById(skill, locale)!;
   return (
     <div className="journey flow-bg">
@@ -287,8 +291,8 @@ function LoadedPath({ profile, setProfile, preferred }: {
         <div className="site-bar wrap">
           <Brand />
           {(inLesson || view === "reward" || view === "interview") && (
-            <button className="nav-link back-link" disabled={busy} onClick={view === "interview" ? leave : back}>
-              <ArrowLeft size={17} aria-hidden />{t("My path")}
+            <button className="nav-link back-link" lang={htmlLanguage(display)} disabled={busy} onClick={view === "interview" ? leave : back}>
+              <ArrowLeft size={17} aria-hidden />{translate(display, "My path")}
             </button>
           )}
         </div>
@@ -313,11 +317,11 @@ function LoadedPath({ profile, setProfile, preferred }: {
           <button className="pill" onClick={leave}>{t("Back to my path")} <ArrowRight size={18}/></button>
         </main>
       ) : view === "interview" ? (
-        <LiveRoleplay interview profile={profile} onSkip={leave} onComplete={leave} />
+        <LiveRoleplay interview profile={profile} onSkip={leave} onComplete={leave} onReportLocaleChange={setReportLocale} />
       ) : inLesson ? (
         <div key={step + ":" + extraCall} data-activity={step}>
           <div className="activity-meter">
-            <span>{t("Milestone")} {unit + 1}</span>
+            <span lang={htmlLanguage(display)}>{translate(display, "Milestone")} {unit + 1}</span>
             <progress value={within + 1} max={8} />
             <span>{within + 1} / 8</span>
           </div>
@@ -327,7 +331,7 @@ function LoadedPath({ profile, setProfile, preferred }: {
             </p>}
           {isCall ? (
             <LiveRoleplay onSkip={skip} profile={profile} lesson={lesson} step={step} previousScore={previousScore}
-              onPass={pass} onMistake={miss} onComplete={() => void exit(true)} />
+              onReportLocaleChange={setReportLocale} onPass={pass} onMistake={miss} onComplete={() => void exit(true)} />
           ) : within === 2 ? (
             <EpisodePlayer onSkip={skip} profile={profile} lesson={lesson} busy={busy} error=""
               onPractice={() => { pass(); void exit(true); }} />

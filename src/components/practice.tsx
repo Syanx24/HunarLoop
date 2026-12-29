@@ -22,7 +22,8 @@ import { InlineCreditRequest } from "./credit-wallet";
 import { LoopMark } from "./loop-mark";
 import { htmlLanguage, nativeNames } from "@/lib/languages";
 import { demoCopy } from "@/lib/demo-copy";
-import { LanguagePicker, useLocale } from "./locale";
+import { translate, type Phrase } from "@/lib/interface-copy";
+import { DisplayLocale, LanguagePicker, useLocale } from "./locale";
 import { Button } from "./ui/button";
 import { api, isLive } from "@/lib/client";
 import { refreshCredits, usePaidStart } from "./use-credits";
@@ -39,6 +40,7 @@ import { HostCharacter } from "./host-character";
 import { Brand } from "./brand";
 import { ResultCompanion } from "./companion";
 import { LessonIntro } from "./lesson-intro";
+import { useFeedbackTranslation } from "./feedback-text";
 
 type Result = Outcome & { text: string };
 const label = {
@@ -94,12 +96,16 @@ export function Practice({
   onPass,
   onComplete,
 }: { onBack?: () => void; onPass?: () => void; onComplete?: () => void } = {}) {
-  const { t, locale } = useLocale();
-  const d = demoCopy(locale);
+  const { locale } = useLocale();
   const [language, setLanguage] = useState<Language>(onComplete ? "en" : locale);
   const [live, setLive] = useState<boolean | null>(null);
   const [samples, setSamples] = useState(false);
   const [answer, setAnswer] = useState<Result | null>(null);
+  const feedback = useFeedbackTranslation(language, answer?.feedbackTicket);
+  const d = demoCopy(feedback.locale);
+  const t = (phrase: Phrase) => translate(feedback.locale, phrase);
+  const contentLanguage = feedback.translation ? feedback.locale : language;
+  const displayLang = htmlLanguage(feedback.locale);
   const [speaking, setSpeaking] = useState(true);
   const [playing, setPlaying] = useState(false);
   const customerAudio = useRef<HTMLAudioElement>(null);
@@ -148,7 +154,7 @@ export function Practice({
 
   return (
     <MotionConfig reducedMotion="user">
-      <header>
+      <header lang={displayLang}>
         <div className={"site-bar wrap " + styles.top}>
           {onBack ? (
             <button className="nav-link back-link" onClick={onBack}>
@@ -186,16 +192,17 @@ export function Practice({
         </div>
       </header>
 
-      <main className="lesson-main">
+      <DisplayLocale locale={feedback.locale}>
+      <main className="lesson-main" lang={displayLang}>
         <LessonIntro
           skill="communication"
           title={d("The 6:01 callback")}
           prompt={
-            language === "en"
+            contentLanguage === "en"
               ? "You’re the support agent. Help Parthi understand when to expect her refund."
-              : language === "hinglish"
+              : contentLanguage === "hinglish"
                 ? "आप support agent हैं। Parthi को बताइए कि refund कब तक आ सकता है।"
-                : ticketCopy[language].intro
+                : ticketCopy[contentLanguage].intro
           }
         />
 
@@ -241,17 +248,17 @@ export function Practice({
               <motion.p
                 className="quote"
                 key={answer?.reply || language}
-                lang={lang}
+                lang={feedback.translation?.reply ? displayLang : lang}
                 initial={false}
                 animate={{ opacity: 1 }}
               >
-                “{answer?.reply ?? question[language]}”
+                “{feedback.translation?.reply ?? answer?.reply ?? question[language]}”
               </motion.p>
             </div>
           </section>
 
           <section className="station" aria-label={t("Response")}>
-            <TicketDetails language={language} after={!!answer} />
+            <TicketDetails language={contentLanguage} after={!!answer} />
             {answer ? (
               <motion.div
                 key="result"
@@ -270,7 +277,8 @@ export function Practice({
                   <ResultCompanion passed={answer.verdict === "accurate"} />
                   {d(label[answer.verdict])}
                 </h2>
-                <p lang={lang}>{answer.feedback}</p>
+                <p lang={htmlLanguage(contentLanguage)}>{feedback.translation?.text ?? answer.feedback}</p>
+                {feedback.controls}
                 {onComplete && answer.verdict === "accurate" ? (
                   <Button variant="filled" onClick={onComplete}>
                     {t("Back to my path")} <ArrowRight size={18} />
@@ -361,8 +369,10 @@ export function Practice({
           {live === null ? "" : sampleMode ? d("Sample practice uses written replies. No microphone needed.") : d("Live audio and replies go to Sarvam and use API credits. Use fictional details. HunarLoop does not save recordings.")}
         </p>
       </main>
+      </DisplayLocale>
       <dialog
         ref={modal}
+        lang={displayLang}
         aria-labelledby="guide-title"
         onClick={(e) => {
           if (e.target === modal.current) modal.current.close();

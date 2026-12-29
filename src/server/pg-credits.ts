@@ -1,13 +1,12 @@
 import "server-only";
 
-import { minimumCredits as price, type CreditEntry, type CreditFeature, type CreditReport, type DebitFeature, type Wallet } from "@/lib/credits";
+import { creditFeatures as features, minimumCredits as price, type CreditEntry, type CreditFeature, type CreditReport, type DebitFeature, type Wallet } from "@/lib/credits";
 import { isCreditAdmin } from "./admin-access";
-import { CreditError, type SpendContext } from "./credits";
+import { checkServiceLimit, CreditError, spendEntry, spendFeatureSql, type SpendContext } from "./credits";
 import { transaction, type Db } from "./postgres";
 
 const micros = 1_000_000;
 const maxCalls = { voice: 15, evaluation: 6, interview: 3 * price.interview + 6 };
-const features: CreditFeature[] = ["voice", "evaluation", "podcast", "interview"];
 const topUpLimit = 10;
 
 function invalid(): never {
@@ -491,19 +490,21 @@ async function countCall(db: Db, id: string, request: string, feature: DebitFeat
 }
 
 export async function reserveSpend(context: SpendContext, amountMicros: number) {
-  const { userId: id, feature, requestId: request } = context;
-  money(amountMicros);
-  if (!amountMicros || !features.includes(feature)) invalid();
+  const { userId: id, feature } = context;
+  const entry = spendEntry(context, amountMicros);
   return account(id, async db => {
-    if (feature !== "podcast") {
-      if (!request) invalid();
-      await countCall(db, id, request, feature);
-    }
+    if (entry.kind === "debit") await countCall(db, id, entry.request, entry.group);
     // If this check fails, transaction rollback also restores retry capacity.
     const day = await checkBudget(db, amountMicros);
+    if (entry.kind === "service") {
+      const { rows: [row] } = await db.query<{ calls: number }>(`
+        select count(*)::int as calls from spend
+        where account_id=$1 and day=$2 and ${spendFeatureSql("request_id")}=$3`, [id, day, feature]);
+      checkServiceLimit(feature, row.calls);
+    }
     const { rows: [reservation] } = await db.query<{ id: string }>(`
       insert into spend(account_id,feature,request_id,day,amount_micros) values ($1,$2,$3,$4,$5) returning id`,
-      [id, feature, feature === "podcast" ? null : request, day, amountMicros]);
+      [id, entry.group, entry.request, day, amountMicros]);
     return reservation.id;
   });
 }
@@ -545,8 +546,9 @@ export function creditReport(ids: string[]): Promise<CreditReport> {
     const uniqueIds = [...new Set(ids)];
     const adminIds = new Set(uniqueIds.filter(isCreditAdmin));
     const { rows } = await db.query<{ account_id: string | null; feature: CreditFeature; today: string; month: string }>(`
-      select account_id,feature,coalesce(sum(amount_micros) filter (where day=$1),0) as today,sum(amount_micros) as month
-      from spend where day between $2 and $1 group by account_id,feature`, [day, month]);
+      select account_id,${spendFeatureSql("request_id")} as feature,
+        coalesce(sum(amount_micros) filter (where day=$1),0) as today,sum(amount_micros) as month
+      from spend where day between $2 and $1 group by 1,2`, [day, month]);
     const totals = new Map<string, Totals>();
     for (const row of rows) {
       const today = Number(row.today), monthly = Number(row.month);

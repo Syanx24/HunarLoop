@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import { createPortal } from "react-dom";
+import dynamic from "next/dynamic";
 import {
   ArrowLeft, CheckCircle2, ChevronRight, Inbox, LifeBuoy, RefreshCw, Send, X,
 } from "lucide-react";
@@ -18,6 +19,7 @@ import { reportTime, SupportDetails, TicketStatus } from "./support-details";
 import s from "./support.module.css";
 
 const unreadChanged = "hunarloop:support";
+const SupportDictation = dynamic(() => import("./support-dictation"), { loading: () => null });
 
 export function useReportUnread() {
   const [count, setCount] = useState(0);
@@ -101,6 +103,8 @@ function SupportDialog({
   const [selected, setSelected] = useState<number | null>(null);
   const [category, setCategory] = useState<SupportCategory>(initial ?? (contact ? "account" : "lesson"));
   const [description, setDescription] = useState("");
+  const [dictating, setDictating] = useState(false);
+  const overflow = description.length > supportTextLimit;
   const [email, setEmail] = useState("");
   const [receipt, setReceipt] = useState("");
   const [error, setError] = useState("");
@@ -184,7 +188,7 @@ function SupportDialog({
   async function send(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     event.stopPropagation();
-    if (!page || !description.trim() || inFlight.current || loading) return;
+    if (!page || !description.trim() || inFlight.current || loading || dictating || overflow) return;
     inFlight.current = true;
     setSaving(true);
     setError("");
@@ -248,9 +252,9 @@ function SupportDialog({
         </header>
         {page && !current && (
           <div className={s.switcher}>
-            <button type="button" aria-pressed={!showList} disabled={saving || loading}
+            <button type="button" aria-pressed={!showList} disabled={saving || loading || dictating}
               onClick={() => changeView(false)}>{c.report}</button>
-            <button type="button" aria-pressed={showList} disabled={saving || loading}
+            <button type="button" aria-pressed={showList} disabled={saving || loading || dictating}
               onClick={() => changeView(true)}>
               {c.mine}
               {page.unread > 0 && <span className={s.unread} aria-label={c.unread + " " + page.unread}>{page.unread}</span>}
@@ -320,10 +324,15 @@ function SupportDialog({
             <label>
               <span>{c.description} <small>{description.length} / {supportTextLimit}</small></span>
               <textarea autoComplete="off" value={description} onChange={event => setDescription(event.target.value)} required
-                maxLength={supportTextLimit} placeholder={c.placeholder} disabled={saving} dir="auto" />
+                maxLength={overflow ? undefined : supportTextLimit} aria-invalid={overflow}
+                placeholder={c.placeholder} disabled={saving} dir="auto" />
             </label>
+            {!page.guest && (
+              <SupportDictation disabled={saving || loading} overflow={overflow} onBusy={setDictating}
+                onText={text => setDescription(draft => draft ? draft + "\n" + text : text)} />
+            )}
             <p>{c.privacy}</p>
-            <button className="pill" type="submit" disabled={saving || loading || !description.trim()}>
+            <button className="pill" type="submit" disabled={saving || loading || dictating || overflow || !description.trim()}>
               {saving ? t("Saving…") : c.send}<Send size={17} aria-hidden />
             </button>
           </form>

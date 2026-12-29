@@ -325,6 +325,7 @@ const scripts: Record<SpokenLanguage, Script> = {
 type Round = { prompt: string; checks: [string, string] };
 export type Interview = {
   partner: "Sayan";
+  alternate: boolean;
   goal: string;
   stages: Round[];
   track: string;
@@ -351,15 +352,22 @@ const communication: Questions[] = [
   ],
 ];
 
-export function interviewCase(path: InterviewPath, track: string, last?: { attempts: number; score: number }): Interview {
+export function interviewQuestions(path: InterviewPath, alternate: boolean) {
   const { language, skill, interview } = path;
-  const alternate = (last?.attempts ?? 0) % 2 === 1;
   const code = interview in codeNames ? codeNames[interview as keyof typeof codeNames] : "";
   const figures = alternate
     ? { list: "3, 5, 8, 12", x: 5, total: 20, right: 15, alerts: 8, hits: 6, late: 9, small: 8, orders: 16 }
     : { list: "2, 4, 7, 9", x: 7, total: 10, right: 7, alerts: 4, hits: 3, late: 5, small: 12, orders: 36 };
   const values: Record<string, string | number> = { ...figures, code };
   const prompts = skill === "communication" ? communication[Number(alternate)] : scripts[language][skill];
+  return prompts.map(line => line.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])));
+}
+
+export function interviewCase(path: InterviewPath, track: string, last?: { attempts: number; score: number }): Interview {
+  const { language, skill, interview } = path;
+  const alternate = (last?.attempts ?? 0) % 2 === 1;
+  const code = interview in codeNames ? codeNames[interview as keyof typeof codeNames] : "";
+  const prompts = interviewQuestions(path, alternate);
   const rubric: Record<InterviewPath["skill"], Round["checks"][]> = {
     dsa: [
       ["Third day is at zero-based index 2 in " + code, alternate ? "Reads value 8" : "Reads value 7"],
@@ -395,11 +403,8 @@ export function interviewCase(path: InterviewPath, track: string, last?: { attem
     ],
   };
   return {
-    partner: "Sayan", track, previousScore: last?.score,
+    partner: "Sayan", track, alternate, previousScore: last?.score,
     goal: [interviewLabels[language].title, code].filter(Boolean).join(" · "),
-    stages: prompts.map((line, i) => ({
-      prompt: line.replace(/\{(\w+)\}/g, (_, key: string) => String(values[key])),
-      checks: rubric[skill][i],
-    })),
+    stages: prompts.map((prompt, i) => ({ prompt, checks: rubric[skill][i] })),
   };
 }

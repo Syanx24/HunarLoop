@@ -4,6 +4,7 @@ import { z } from "zod";
 
 import { examples, type Language } from "@/lib/scenario";
 import { nativeNames } from "@/lib/languages";
+import type { SpokenLanguage } from "@/lib/profile";
 import { localNames } from "@/lib/skill-locales";
 import { customerVoice } from "./voices";
 import { reserveRequest } from "./meter";
@@ -80,6 +81,50 @@ export async function transcribe(
   );
   if (!transcript) throw new Error("No speech detected. Please try again.");
   return transcript;
+}
+
+// The route validates a 16 kHz, mono, 16-bit PCM clip before it reaches Dictate.
+export async function dictate(wav: Blob, language: SpokenLanguage): Promise<string> {
+  if (wav.size <= 44 || wav.size > 44 + 30 * 32_000) throw new Error("Invalid audio size.");
+  // Dictate uses or-IN for Odia. Mayura and Saaras REST use od-IN.
+  const code = language === "od" ? "or" : language === "hinglish" ? "hi" : language;
+  const form = new FormData();
+  form.set("file", wav, "support.wav");
+  form.set("language_code", code + "-IN");
+  form.set("mode", language === "hinglish" ? "translit" : "transcribe");
+  const { text } = await request(
+    "/v2/dictate",
+    form,
+    z.object({ text: z.string().trim().max(1500) }),
+  );
+  // Silence returns an empty string. Only the edited text belongs in the form.
+  return text;
+}
+
+export async function translateFeedback(
+  text: string,
+  source: SpokenLanguage,
+  target: SpokenLanguage,
+): Promise<string> {
+  const input = text.trim();
+  if (!input || Array.from(input).length > 1000) throw new Error("Invalid translation length.");
+  if (source === target) return input;
+  // Mayura documents English ↔ Indian language pairs. Hinglish is Roman Hindi.
+  if (source !== "en" && target !== "en") throw new Error("Unsupported translation pair.");
+  const code = (locale: SpokenLanguage) => (locale === "hinglish" ? "hi" : locale) + "-IN";
+  const result = await request(
+    "/translate",
+    {
+      model: "mayura:v1",
+      input,
+      source_language_code: code(source),
+      target_language_code: code(target),
+      mode: target === "hinglish" ? "code-mixed" : "formal",
+      ...(target === "hinglish" ? { output_script: "roman" } : {}),
+    },
+    z.object({ translated_text: z.string().trim().min(1).max(5000) }),
+  );
+  return result.translated_text;
 }
 
 const rubric = {
@@ -166,6 +211,13 @@ const callbacks = {
       "SMS में अभी भी processing लिखा है। क्या सिर्फ़ update तय था या पैसे भी आने थे?",
   },
 };
+
+export function refundCopy(language: Language, verdict: Verdict) {
+  if (language === "en" || language === "hinglish")
+    return { reply: callbacks[language][verdict], feedback: feedback[language][verdict] };
+  const sample = examples[language].find(item => item.verdict === verdict)!;
+  return { reply: sample.reply, feedback: verdict === "unclear" ? clarify[language] : sample.feedback };
+}
 
 export async function assess(
   text: string,
@@ -265,10 +317,7 @@ export async function assess(
     agent.includes(quote) &&
     !(choice === "promise" && negated);
   const result = agreed && supported ? choice : "unclear";
-  const sample = examples[language].find((item) => item.verdict === result)!;
-  const curated = language === "en" || language === "hinglish"
-    ? { reply: callbacks[language][result], feedback: feedback[language][result] }
-    : { reply: sample.reply, feedback: result === "unclear" ? clarify[language] : sample.feedback };
+  const curated = refundCopy(language, result);
   const line = generated.reply;
   const onTopic =
     result === "accurate"

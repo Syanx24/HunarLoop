@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { afterEach, expect, it, vi } from "vitest";
 import { z } from "zod";
 import { beginDebit, configureCredits, creditReport, reverseDebit } from "./credits";
-import { request } from "./sarvam";
+import { dictate, request, translateFeedback } from "./sarvam";
 import { withSpend } from "./meter";
 
 vi.mock("server-only", () => ({}));
@@ -60,4 +60,34 @@ it("accounts for input-only Prism and rounded speech, preserving costs on failur
   reverseDebit(context.userId,context.requestId);
   expect(spend()).toBe(reserved);
   expect(creditReport(["demo"]).available).toBe(20);
+});
+
+it("reserves Dictate audio, settles its duration and prices Mayura by input characters", async () => {
+  using folder = mkdtempDisposableSync(join(tmpdir(), "hl-assist-"));
+  vi.stubEnv("HUNARLOOP_DATA_DIR", folder.path);
+  vi.stubEnv("SARVAM_API_KEY", "mock-only");
+  const send = vi.fn().mockImplementationOnce(async () => {
+    expect(spend()).toBe(0.25);
+    return Response.json({ text: "Help", degraded: null, usage: { audio_duration_s: 29.4 } });
+  }).mockResolvedValueOnce(Response.json({ text: "Help", degraded: "timeout" }))
+    .mockResolvedValueOnce(Response.json({ translated_text: "ভালো" }));
+  vi.stubGlobal("fetch", send);
+  configureCredits(true, 1);
+  const voiceNote = { userId: context.userId, feature: "dictate" } as const;
+  const translation = { userId: context.userId, feature: "translation" } as const;
+  const clip = new Blob([new Uint8Array(960_044)], { type: "audio/wav" });
+  await expect(withSpend(context, () => dictate(clip, "en"))).rejects.toThrow("authorization");
+  await expect(withSpend(context, () => translateFeedback("Good", "en", "bn"))).rejects.toThrow("authorization");
+  await expect(withSpend(voiceNote, chat)).rejects.toThrow("authorization");
+  await expect(withSpend(translation, chat)).rejects.toThrow("authorization");
+  expect(send).not.toHaveBeenCalled();
+  await withSpend(voiceNote, () => dictate(clip, "en"));
+  expect(spend()).toBe(0.245);
+  await withSpend(voiceNote, () => dictate(clip, "en"));
+  expect(spend()).toBe(0.245); // Degraded clips are not billed.
+  await withSpend(translation, () => translateFeedback("Good👍", "en", "bn"));
+  expect(spend()).toBe(0.255);
+  await expect(withSpend(translation, () => translateFeedback("a".repeat(1000), "en", "bn")))
+    .rejects.toMatchObject({ code: "budget" });
+  expect(send).toHaveBeenCalledTimes(3);
 });

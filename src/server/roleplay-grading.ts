@@ -1,6 +1,7 @@
 import "server-only";
 import { z } from "zod";
 import type { RolePath, RoleState } from "@/lib/roleplay";
+import type { GapWording } from "@/lib/feedback";
 import type { Scene } from "./roleplay-scenes";
 import { request } from "./sarvam";
 
@@ -227,47 +228,72 @@ export function nextPrompt(scene: Scene, marks: Mark[]) {
   const n = marks.length;
   const latest = marks[n - 1];
   const good = latest.passed[5];
+  if (scene.sales) return salesFollowUp(scene, n, latest.stage, !good);
+  const stage = scene.stages[n];
+  return [latest.reaction, good ? stage.prompt : stage.retry].filter(Boolean).join(" ");
+}
+
+export function salesFollowUp(
+  scene: Scene & { sales: NonNullable<Scene["sales"]> }, n: number, stage: number, retry: boolean,
+) {
   const text = scene.language;
-  if (!scene.sales) {
-    const stage = scene.stages[n];
-    return [latest.reaction, good ? stage.prompt : stage.retry].filter(Boolean).join(" ");
-  }
-  const fact = scene.sales.questions[latest.stage][1];
-  const reaction = good ? "" : text.unsure;
-  return [reaction, fact, n === 1 ? text.ask : text.decide].filter(Boolean).join(" ");
+  const fact = scene.sales.questions[stage][1];
+  return [retry ? text.unsure : "", fact, n === 1 ? text.ask : text.decide].filter(Boolean).join(" ");
+}
+
+// References to authored examples are enough to display this exact feedback
+// in another language. Do not include answers or evidence in a language request.
+export function gapReferences(marks: Mark[], criteria: { max: number; points: number }[]) {
+  // Sales discovery can happen in either order. Keep the earliest actual miss.
+  const gap = marks.find(m => !m.passed[5]) ?? marks.find(m => m.passed.includes(false));
+  const weakest = criteria.reduce((a, b) =>
+    a.max - a.points > b.max - b.points ? a : b,
+  );
+  return {
+    misses: weights.map((_, i) => marks.find(m => !m.passed[i])?.stage ?? null),
+    improvementStage: gap?.stage ?? null,
+    weakest: criteria.indexOf(weakest),
+  };
+}
+
+export function gapWording(
+  scene: Scene, { misses, weakest, improvementStage: gap }: ReturnType<typeof gapReferences>,
+  suggestions?: string[],
+): GapWording {
+  const t = scene.language;
+  const exampleFor = (index: number) => {
+    const stage = scene.stages[index];
+    return suggestions?.[index] ?? stage.template ?? stage.example;
+  };
+  return {
+    criteria: misses.map((stage, i) => ({
+      label: t.labels[i],
+      advice: stage === null ? t.strength : t.improve + " “" + exampleFor(stage) + "”",
+    })),
+    improved: gap === null ? "" : exampleFor(gap),
+    next: gap === null ? t.strength : t.practice + " · " + t.labels[weakest],
+  };
 }
 
 export function gapReport(scene: Scene, marks: Mark[]): NonNullable<RoleState["report"]> {
-  const t = scene.language;
-  const exampleFor = (mark: Mark) => {
-    const stage = scene.stages[mark.stage];
-    return stage.template ?? stage.example;
-  };
-  const criteria = weights.map((max, i) => {
+  const rows = weights.map((max, i) => {
     const hits = marks.filter((m) => m.passed[i]).length;
     const miss = marks.find((m) => !m.passed[i]);
-    const example = miss ? exampleFor(miss) : "";
     return {
-      label: t.labels[i],
       max,
       points: Math.round((hits * max) / marks.length),
       matched: hits,
       checks: marks.length,
       evidence: (miss ?? marks[i % marks.length]).quote,
-      advice: miss ? t.improve + " “" + example + "”" : t.strength,
     };
   });
-  const weakest = criteria.reduce((a, b) =>
-    a.max - a.points > b.max - b.points ? a : b,
-  );
-  const gap = marks.find((m) => !m.passed[5]) ??
-    marks.find((m) => m.passed.includes(false));
+  const wording = gapWording(scene, gapReferences(marks, rows));
   return {
-    score: criteria.reduce((sum, item) => sum + item.points, 0),
+    score: rows.reduce((sum, item) => sum + item.points, 0),
     liveTurns: marks.filter((mark) => mark.live).length,
     coaching: marks.at(-1)?.coaching,
-    criteria,
-    improved: gap ? exampleFor(gap) : "",
-    next: gap ? t.practice + " · " + weakest.label : t.strength,
+    criteria: rows.map((row, i) => ({ ...row, ...wording.criteria[i] })),
+    improved: wording.improved,
+    next: wording.next,
   };
 }

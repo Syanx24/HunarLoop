@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { mkdirSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { minimumCredits as price, type CreditEntry, type CreditFeature, type CreditReport, type DebitFeature, type Wallet } from "@/lib/credits";
+import { creditFeatures as features, minimumCredits as price, type CreditEntry, type CreditFeature, type CreditReport, type DebitFeature, type Wallet } from "@/lib/credits";
 import { dataDirectory, hosted } from "./data-directory";
 import { verifiedForSpend } from "./local-accounts";
 import { isCreditAdmin } from "./admin-access";
@@ -482,20 +482,56 @@ function money(value: number) {
   if (!Number.isSafeInteger(value) || value < 0 || value > 1_000_000 * micros) badInput();
 }
 
-export function reserveSpend(context: SpendContext, amountMicros: number): string {
-  const { userId: id, feature, requestId: request } = context;
-  accountId(id);
+// Both stores permit only letters, digits, dots, underscores, colons and
+// hyphens in a debit key. A slash reserves a separate namespace for services
+// that use the provider budget without charging a learner's wallet.
+const services = {
+  dictate: { group: "voice", limit: 6 },
+  translation: { group: "evaluation", limit: 30 },
+} as const;
+
+export function spendEntry({ userId, feature, requestId: request }: SpendContext, amountMicros: number) {
+  accountId(userId);
   money(amountMicros);
-  if (!amountMicros || !["voice", "evaluation", "podcast", "interview"].includes(feature)) badInput();
+  if (!amountMicros || !features.includes(feature)) badInput();
+  if (feature === "dictate" || feature === "translation") {
+    if (request !== undefined) badInput();
+    return { kind: "service", group: services[feature].group, request: feature + "/" + randomUUID() } as const;
+  }
+  if (feature === "podcast") return { kind: "podcast", group: feature, request: null } as const;
+  if (!request) badInput();
+  return { kind: "debit", group: feature, request } as const;
+}
+
+// Use identical classification for both daily limits and usage reports.
+export function spendFeatureSql(column: "request" | "request_id") {
+  return `CASE
+    WHEN feature='voice' AND ${column} LIKE 'dictate/%' THEN 'dictate'
+    WHEN feature='evaluation' AND ${column} LIKE 'translation/%' THEN 'translation'
+    ELSE feature END`;
+}
+
+export function checkServiceLimit(feature: CreditFeature, count: number) {
+  if (feature !== "dictate" && feature !== "translation") badInput();
+  if (!Number.isSafeInteger(count) || count < 0) throw new Error("Invalid service count");
+  if (count >= services[feature].limit)
+    throw new CreditError(429, "attempts", "Daily limit reached. Try again tomorrow.");
+}
+
+export function reserveSpend(context: SpendContext, amountMicros: number): string {
+  const { userId: id, feature } = context;
+  const entry = spendEntry(context, amountMicros);
   return transaction(tx => {
     checkBudget(tx, id, amountMicros);
-    if (feature !== "podcast") {
-      if (!request) badInput();
-      countProviderCall(tx, id, request, feature);
+    if (entry.kind === "debit") countProviderCall(tx, id, entry.request, entry.group);
+    if (entry.kind === "service") {
+      const row = tx.db.prepare(`SELECT count(*) AS calls FROM spend
+        WHERE account=? AND day=? AND ${spendFeatureSql("request")}=?`).get(id, tx.day, feature);
+      checkServiceLimit(feature, Number(row?.calls));
     }
     const reservation = randomUUID();
     tx.db.prepare("INSERT INTO spend(id,account,feature,request,day,amount) VALUES (?,?,?,?,?,?)")
-      .run(reservation, id, feature, feature === "podcast" ? null : request!, tx.day, amountMicros);
+      .run(reservation, id, entry.group, entry.request, tx.day, amountMicros);
     return reservation;
   });
 }
@@ -520,7 +556,6 @@ export function recordSavings(amountMicros: number): void {
 }
 
 export function creditReport(ids: string[]): CreditReport {
-  const features: CreditFeature[] = ["voice", "evaluation", "podcast", "interview"];
   const uniqueIds = [...new Set(ids)];
   const adminIds = uniqueIds.filter(isCreditAdmin);
   // A first visit to /admin must not create a database or activate accounts.
@@ -542,7 +577,7 @@ export function creditReport(ids: string[]): CreditReport {
       FROM spend WHERE day BETWEEN ? AND ?
     `);
     const perAccount = db.prepare(totals.sourceSQL + " AND account=?");
-    const perFeature = db.prepare(totals.sourceSQL + " AND feature=?");
+    const perFeature = db.prepare(totals.sourceSQL + ` AND ${spendFeatureSql("request")}=?`);
     const amounts = (row: Record<string, unknown>) => ({
       spentToday: Number(row.today) / micros,
       spentMonth: Number(row.month) / micros,
@@ -558,7 +593,7 @@ export function creditReport(ids: string[]): CreditReport {
     const usage = features.map(feature => ({
       feature, ...amounts(perFeature.get(day, month, day, feature)!),
     }));
-    // Podcasts can incur API costs even before the account opens a wallet.
+    // Budget-only services can incur API costs before an account opens a wallet.
     // Count the same spend rows as the global totals, including reservations.
     let adminUsage: CreditReport["adminUsage"];
     if (adminIds.length) {

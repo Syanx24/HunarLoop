@@ -12,6 +12,7 @@ import { POST as directPost } from "@/app/api/practice/roleplay/route";
 import { currentProfile } from "./local-accounts";
 import { configureCredits, creditReport, wallet } from "./credits";
 import { startRole, findRole, reply } from "./roleplay";
+import { readFeedback } from "./feedback-ticket";
 import { voices } from "./voices";
 
 vi.mock("server-only", () => ({}));
@@ -94,6 +95,7 @@ it("provides six complete three-turn conversations per path, no paid calls for s
         expect(state.samples).toEqual([]);
         expect(state.turns).toHaveLength(3);
         expect(state.report?.score).toBe(100);
+        expect(state.report?.feedbackTicket).toBeUndefined();
         expect(state.report?.criteria).toHaveLength(6);
         const sum = state.report!.criteria.reduce((n, c) => n + c.points, 0);
         expect(sum).toBe(state.report?.score);
@@ -210,6 +212,9 @@ it("keeps the learner's project facts separate from examples and coaches on the 
   expect(provider).toHaveBeenCalledTimes(3);
   expect(wallet("learner").balance).toBe(17);
   expect(state.report).toMatchObject({ liveTurns: 3, coaching: coach });
+  const ticket = state.report!.feedbackTicket!;
+  expect(readFeedback("learner", ticket)).toMatchObject({ source: "en", text: coach });
+  expect(readFeedback("other", ticket)).toBeUndefined();
   expect(state.report?.improved).toContain("[metric]");
   expect(JSON.stringify(state.report)).not.toMatch(/five students|library study slots/i);
 });

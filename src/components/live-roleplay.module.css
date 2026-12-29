@@ -295,6 +295,13 @@
 .next h2 { font-size: 20px; margin-bottom: 6px; font-weight: 650; }
 .report .history { border: none; padding-block: 8px; }
 .report .actions { justify-content: flex-end; gap: 22px; }
+.report .actions button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.report .actions svg { flex-shrink: 0; }
+.report .summary > div:first-child { min-width: 0; }
 @media (prefers-reduced-motion: no-preference) {
   .scene[data-stage="speaking"] .wave i { animation: beats 490ms alternate infinite; }
   .scene[data-stage="thinking"] .wave i { animation: beats 410ms alternate infinite; height: 18px !important; }

@@ -184,6 +184,48 @@ describe("Postgres LoopCredits", { timeout: 30_000 }, () => {
     expect((await wallet(learner)).history.map(e => e.kind)).toEqual(["signup"]);
   });
 
+  it("separates dictation and translation from debit-backed costs under the same budget", async () => {
+    const dictate = { userId: admin, feature: "dictate" } as const;
+    const translation = { userId: admin, feature: "translation" } as const;
+    await expect(reserveSpend(dictate, 1)).rejects.toMatchObject({ code: "disabled" });
+    await configureCredits(true, 1);
+    for (const service of [dictate, translation]) {
+      await expect(reserveSpend({ ...service, requestId: randomUUID() }, 1)).rejects.toMatchObject({ code: "invalid" });
+    }
+    await settleSpend(await reserveSpend(dictate, 300_000), 100_000);
+    await reserveSpend(translation, 200_000);
+    await reserveSpend({ ...translation, userId: learner }, 300_000);
+    await expect(reserveSpend(dictate, 400_001)).rejects.toMatchObject({ code: "budget" });
+    expect(await creditReport([admin, learner])).toMatchObject({ users: [], available: 0, consumed: 0 });
+    for (const feature of ["voice", "evaluation"] as const) {
+      const requestId = feature === "voice" ? "dictate:legacy" : "translation:legacy";
+      await beginDebit(admin, requestId, feature);
+      await reserveSpend({ userId: admin, requestId, feature }, 50_000);
+      await reverseDebit(admin, requestId);
+    }
+    const report = await creditReport([admin, learner]);
+    expect(report).toMatchObject({ spentToday: 0.7, spentMonth: 0.7, adminUsage: { spentToday: 0.4 } });
+    expect(report.features.map(row => row.spentToday)).toEqual([0.05, 0.05, 0, 0, 0.1, 0.5]);
+    expect(report.adminUsage?.features.map(row => row.spentMonth)).toEqual([0.05, 0.05, 0, 0, 0.1, 0.2]);
+  });
+
+  it.each([["dictate", 6], ["translation", 30]] as const)(
+    "counts concurrent and settled %s reservations per account until the next India day", async (feature, limit) => {
+      const context = { userId: learner, feature };
+      await configureCredits(true, 1);
+      await settleSpend(await reserveSpend(context, 1));
+      const results = await Promise.allSettled(Array.from({ length: limit }, () => reserveSpend(context, 1)));
+      expect(results.filter(r => r.status === "fulfilled")).toHaveLength(limit - 1);
+      expect(results.find(r => r.status === "rejected")).toMatchObject({ reason: { status: 429, code: "attempts" } });
+      await reserveSpend({ ...context, userId: other }, 1);
+      await reserveSpend({ ...context, feature: feature === "dictate" ? "translation" : "dictate" }, 1);
+      expect(await creditReport([learner])).toMatchObject({ users: [], spentToday: (limit + 2) / 1_000_000 });
+      await store.transaction(async db => { await db.query("update spend set day=day-1"); });
+      await reserveSpend(context, 1);
+      expect((await creditReport([learner])).spentToday).toBe(0.000001);
+    },
+  );
+
   it("counts in-flight reservations across accounts, preserves settled costs on refunds and respects the emergency stop", async () => {
     await expect(reserveSpend(podcast, 1)).rejects.toMatchObject({ code: "disabled" });
     await configureCredits(true, 0.25);
@@ -208,7 +250,7 @@ describe("Postgres LoopCredits", { timeout: 30_000 }, () => {
       spentToday: 0.25, spentMonth: 0.25, consumed: 0, available: 20, dailyLimit: 0.25,
       savingsToday: 0.1, savingsMonth: 0.1, cacheHits: 2, adminUsage: { spentToday: 0.13, claimed: 0 },
     });
-    expect(report.features.map(f => f.spentToday)).toEqual([0, 0.13, 0.12, 0]);
+    expect(report.features.map(f => f.spentToday)).toEqual([0, 0.13, 0.12, 0, 0, 0]);
     expect((await wallet(admin)).history.map(e => e.kind)).toEqual(["refund", "evaluation", "signup"]);
     await configureCredits(false, 10);
     expect(await spendBlockReason(1, admin)).toBe("paused");
@@ -288,6 +330,8 @@ describe("Postgres LoopCredits", { timeout: 30_000 }, () => {
     for (const userId of [learner, other]) {
       await expect(wallet(userId)).rejects.toMatchObject({ status: 403 });
       await expect(reserveSpend({ ...podcast, userId }, 200)).rejects.toMatchObject({ status: 403 });
+      await expect(reserveSpend({ userId, feature: "dictate" }, 200)).rejects.toMatchObject({ status: 403 });
+      await expect(reserveSpend({ userId, feature: "translation" }, 200)).rejects.toMatchObject({ status: 403 });
     }
     await store.transaction(async db => { await db.query("delete from settings") });
     expect(await spendBlockReason(1, admin)).toBe("storage");

@@ -150,7 +150,45 @@ body:has(.supportDialog[open]) { overflow: hidden; }
   padding: 10px 12px;
 }
 .reportForm textarea { resize: vertical; min-height: 112px; }
+.reportForm textarea[aria-invalid="true"] { border-color: #ae2544; }
 .reportForm button { width: 100%; min-height: 48px; padding: 10px 16px; }
+.dictation {
+  display: grid;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 18px;
+  background: var(--tint);
+  color: var(--pine);
+}
+.micRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  justify-content: space-between;
+}
+.reportForm .micRow button {
+  width: auto;
+  max-width: 100%;
+  min-height: 44px;
+  padding: 8px 14px;
+  border-radius: 23px;
+  line-height: 1.3;
+}
+.record { background: var(--pine); color: var(--ivory); }
+.record:hover:enabled { background: var(--ink); }
+.stop { background: #ffcfdb; color: #70213a; }
+.stop span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.reportForm .cancel { background: var(--ivory); color: var(--ink); }
+.reportForm .micRow select {
+  width: auto;
+  max-width: 100%;
+  padding: 6px 10px;
+  border-radius: 23px;
+}
+.reportForm .dictation p { color: #28554d; font-size: .83rem; }
+.micStatus { font-size: .875rem; font-weight: 600; }
+.micStatus:empty { display: none; }
 .supportDialog :focus-visible { outline: 3px solid var(--pine); outline-offset: 2px; }
 .supportDialog :is(button, textarea, input, select) { scroll-margin-top: 90px; }
 .listTools { flex-wrap: wrap; color: var(--pine); font-size: .92rem; }

@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 import { beginDebit, finishDebit, requireDebit, reverseDebit } from "@/server/credits";
 import { withSpend } from "@/server/meter";
+import { readFeedback } from "@/server/feedback-ticket";
 import { POST } from "./route";
 import { assess, transcribe, synthesize } from "@/server/sarvam";
 import { validRecording } from "@/server/audio";
@@ -174,8 +175,9 @@ describe("callback credit boundaries", () => {
     const key = crypto.randomUUID();
     const act = { kind: "answer", language: "en", text: "An SMS by six." };
     const [a, b] = await Promise.all([send(act, key), send(act, key)]);
-    const { speechId } = await a.json();
-    expect((await b.json()).speechId).toBe(speechId);
+    const { speechId, feedbackTicket } = await a.json();
+    expect(await b.json()).toMatchObject({ speechId, feedbackTicket });
+    expect(readFeedback("learner-1", feedbackTicket)).toMatchObject({ text: "Yes.", source: "en" });
     expect(assess).toHaveBeenCalledOnce();
     expect((await send({ ...act, text: "Changed" }, key)).status).toBe(409);
     expect(

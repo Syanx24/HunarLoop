@@ -57,6 +57,7 @@ export type RoleState = {
     liveTurns?: number;
     previousScore?: number;
     coaching?: string;
+    feedbackTicket?: string;
     criteria: RoleCriterion[];
     improved: string;
     next: string;
